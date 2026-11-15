@@ -6,6 +6,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -25,6 +28,54 @@ STORAGE.mkdir(exist_ok=True)
 DB_PATH = "courses.db"
 
 app = FastAPI(title="Assistant IA - Accessibilité des cours")
+
+# ---------- Format d'erreur unique pour toute l'API ----------
+# Toutes les erreurs ont la même forme :
+# {"error": {"code": "NOT_FOUND", "message": "Cours introuvable."}}
+
+ERROR_CODES = {
+    400: "BAD_REQUEST",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    413: "PAYLOAD_TOO_LARGE",
+    415: "UNSUPPORTED_FORMAT",
+    422: "UNPROCESSABLE",
+    429: "RATE_LIMITED",
+    502: "BAD_GATEWAY",
+    503: "SERVICE_UNAVAILABLE",
+}
+DEFAULT_MESSAGES = {
+    "Not Found": "Adresse introuvable.",
+    "Method Not Allowed": "Méthode non autorisée.",
+}
+
+
+def error_response(status_code: int, code: str, message: str, details=None):
+    error = {"code": code, "message": message}
+    if details:
+        error["details"] = details
+    return JSONResponse(status_code=status_code, content={"error": error})
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(request: Request, exc: StarletteHTTPException):
+    message = DEFAULT_MESSAGES.get(str(exc.detail), str(exc.detail))
+    return error_response(exc.status_code, ERROR_CODES.get(exc.status_code, "ERROR"), message)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    details = [
+        {"field": ".".join(str(p) for p in err["loc"] if p != "body"), "message": err["msg"]}
+        for err in exc.errors()
+    ]
+    return error_response(422, "INVALID_REQUEST", "Les données envoyées sont invalides.", details)
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception):
+    logging.error("Erreur inattendue", exc_info=exc)
+    return error_response(500, "INTERNAL_ERROR", "Une erreur inattendue s'est produite.")
 
 
 # ---------- Base de données (SQLite) ----------
