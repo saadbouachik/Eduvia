@@ -1,0 +1,5 @@
+.venv/
+storage/
+courses.db
+__pycache__/
+.env

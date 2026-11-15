@@ -1,0 +1,354 @@
+import io
+import shutil
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal, Optional
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+from extraction import EXTRACTORS, SIGNATURES
+import json
+import logging
+import re
+
+from fastapi import Request
+from fastapi.responses import FileResponse
+
+from services import get_audio, get_llm
+
+MAX_UPLOAD_MB = 20
+STORAGE = Path("storage")
+STORAGE.mkdir(exist_ok=True)
+DB_PATH = "courses.db"
+
+app = FastAPI(title="Assistant IA - Accessibilité des cours")
+
+
+# ---------- Base de données (SQLite) ----------
+
+@contextmanager
+def db():
+    """Ouvre la base, la referme toujours proprement à la fin."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init_db():
+    """Crée la table des cours si elle n'existe pas encore."""
+    with db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS courses (
+                id TEXT PRIMARY KEY,
+                title TEXT,
+                language TEXT,
+                status TEXT,
+                text TEXT,
+                page_count INTEGER,
+                created_at TEXT
+            )
+            """
+        )
+
+
+init_db()
+
+
+def find_course(course_id: str):
+    """Retourne le cours, ou renvoie une erreur 404 s'il n'existe pas."""
+    with db() as conn:
+        row = conn.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable.")
+    return row
+
+
+# ---------- Les "fiches" que l'appli doit remplir pour nous parler ----------
+
+class AdaptRequest(BaseModel):
+    language: Literal["fr", "ar"]
+    age_range: str = "5-6"
+
+
+class ChatRequest(BaseModel):
+    question: str
+    mode: Literal["course", "general"]
+    language: Literal["fr", "ar"]
+    course_id: Optional[str] = None
+
+
+class SynthesizeRequest(BaseModel):
+    text: str
+    language: Literal["fr", "ar"]
+
+
+class CommandRequest(BaseModel):
+    text: str
+    screen: Optional[str] = None
+
+
+# ---------- Les endpoints ----------
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/courses")
+def create_course(file: UploadFile = File(...), language: str = Form("fr")):
+    # 1. Vérifier l'extension (.pdf, .docx ou .pptx)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in SIGNATURES:
+        raise HTTPException(
+            status_code=415,
+            detail="Formats acceptés : PDF, Word (.docx) et PowerPoint (.pptx).",
+        )
+
+    # 2. Lire le fichier et vérifier sa taille
+    max_bytes = MAX_UPLOAD_MB * 1024 * 1024
+    data = file.file.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=413, detail="Fichier trop volumineux.")
+
+    # 3. Vérifier que le contenu correspond bien au type annoncé
+    if not data.startswith(SIGNATURES[ext]):
+        raise HTTPException(status_code=400, detail="Ce fichier est corrompu ou n'est pas du type annoncé.")
+
+    # 4. Extraire le texte (une entrée par page, par bloc ou par diapositive)
+    try:
+        pages = EXTRACTORS[ext](data)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Impossible de lire ce document.")
+
+    text = "\n\n".join(p for p in pages if p)
+    if len(text) >= 20:
+        status = "ready"
+    else:
+        status = "needs_ocr" if ext == ".pdf" else "empty"
+
+    # 5. Sauvegarder le fichier original
+    course_id = str(uuid.uuid4())
+    folder = STORAGE / course_id
+    folder.mkdir()
+    (folder / f"original{ext}").write_bytes(data)
+
+    # 6. Enregistrer le cours dans la base de données
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO courses (id, title, language, status, text, page_count, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                course_id,
+                file.filename,
+                language,
+                status,
+                text,
+                len(pages),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+
+    return {
+        "course_id": course_id,
+        "status": status,
+        "extracted_text": text,
+        "page_count": len(pages),
+    }
+
+
+@app.get("/courses")
+def list_courses():
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id AS course_id, title, language, status, page_count, created_at "
+            "FROM courses ORDER BY created_at DESC"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.get("/courses/{course_id}")
+def get_course(course_id: str):
+    row = find_course(course_id)
+    return {
+        "course_id": row["id"],
+        "title": row["title"],
+        "language": row["language"],
+        "status": row["status"],
+        "page_count": row["page_count"],
+        "created_at": row["created_at"],
+        "extracted_text": row["text"],
+    }
+
+
+ALLOWED_ACTIONS = {
+    "open_library", "go_home", "start_audio", "pause_audio",
+    "resume_audio", "stop_audio", "volume_up", "volume_down", "next",
+}
+MAX_AUDIO_MB = 10
+AUDIO_DIR = STORAGE / "audio"
+AUDIO_DIR.mkdir(exist_ok=True)
+AUDIO_EXTENSIONS = {"audio/wav": ".wav", "audio/mpeg": ".mp3", "audio/ogg": ".ogg"}
+
+
+def init_adaptations_table():
+    """Table qui garde les leçons adaptées (pour ne pas rappeler l'IA pour rien)."""
+    with db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS adaptations (
+                course_id TEXT,
+                language TEXT,
+                age_range TEXT,
+                lesson TEXT,
+                created_at TEXT,
+                PRIMARY KEY (course_id, language, age_range)
+            )
+            """
+        )
+
+
+init_adaptations_table()
+
+
+def age_from_range(age_range: str) -> int:
+    """'5-6' devient 6 (le module IA attend un âge, pas une tranche)."""
+    numbers = [int(n) for n in re.findall(r"\d+", age_range)]
+    return numbers[-1] if numbers else 5
+
+
+def call_service(get_service, method: str, *args):
+    """Appelle l'IA ou l'audio. Si ça plante, on renvoie une erreur 503 claire."""
+    try:
+        return getattr(get_service(), method)(*args)
+    except Exception:
+        logging.exception("Erreur dans un service IA/audio")
+        raise HTTPException(
+            status_code=503,
+            detail="Le service est momentanément indisponible. Réessaie dans un instant.",
+        )
+
+
+@app.delete("/courses/{course_id}")
+def delete_course(course_id: str):
+    find_course(course_id)  # renvoie une erreur 404 si le cours n'existe pas
+    with db() as conn:
+        conn.execute("DELETE FROM adaptations WHERE course_id = ?", (course_id,))
+        conn.execute("DELETE FROM courses WHERE id = ?", (course_id,))
+    shutil.rmtree(STORAGE / course_id, ignore_errors=True)
+    return {"deleted": True}
+
+
+@app.post("/courses/{course_id}/adapt")
+def adapt_course(course_id: str, body: AdaptRequest):
+    row = find_course(course_id)
+    if row["status"] != "ready":
+        raise HTTPException(
+            status_code=422,
+            detail=f"Ce cours n'a pas de texte exploitable (statut : {row['status']}).",
+        )
+
+    # 1. Déjà adapté ? On réutilise la leçon (économise le quota de l'IA)
+    with db() as conn:
+        saved = conn.execute(
+            "SELECT lesson FROM adaptations WHERE course_id = ? AND language = ? AND age_range = ?",
+            (course_id, body.language, body.age_range),
+        ).fetchone()
+    if saved:
+        return json.loads(saved["lesson"])
+
+    # 2. Sinon, on demande à l'IA
+    result = call_service(get_llm, "adapt_course", row["text"], body.language, age_from_range(body.age_range))
+    lesson = {"course_id": course_id, "language": body.language, "age_range": body.age_range, **result}
+
+    # 3. On garde la leçon dans la base
+    with db() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO adaptations (course_id, language, age_range, lesson, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                course_id,
+                body.language,
+                body.age_range,
+                json.dumps(lesson, ensure_ascii=False),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+    return lesson
+
+
+@app.post("/chat")
+def chat(body: ChatRequest):
+    if body.mode == "course":
+        if not body.course_id:
+            raise HTTPException(status_code=400, detail="course_id est obligatoire en mode course.")
+        row = find_course(body.course_id)
+        if row["status"] != "ready":
+            raise HTTPException(
+                status_code=422,
+                detail=f"Ce cours n'a pas de texte exploitable (statut : {row['status']}).",
+            )
+        result = call_service(get_llm, "answer_course", body.question, row["text"], body.language)
+    else:
+        result = call_service(get_llm, "answer_general", body.question, body.language, [])
+
+    # On vérifie ce que l'IA a renvoyé avant de le transmettre à l'appli
+    answer = result.get("answer") if isinstance(result, dict) else None
+    if not answer:
+        raise HTTPException(status_code=502, detail="L'assistant a renvoyé une réponse invalide.")
+
+    return {
+        "answer": answer,
+        "uncertain": result.get("uncertain", False),
+        "mode": body.mode,
+        "language": body.language,
+    }
+
+
+@app.post("/voice/transcribe")
+def transcribe(audio: UploadFile = File(...), language: str = Form("fr")):
+    if language not in ("fr", "ar"):
+        raise HTTPException(status_code=400, detail="Langue non prise en charge.")
+    max_bytes = MAX_AUDIO_MB * 1024 * 1024
+    data = audio.file.read(max_bytes + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="Fichier audio vide.")
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=413, detail="Fichier audio trop volumineux.")
+
+    # L'audio n'est PAS sauvegardé : il est transcrit puis oublié
+    text = call_service(get_audio, "transcribe", data, language)
+    return {"transcript": text, "status": "ok" if text else "empty"}
+
+
+@app.post("/voice/synthesize")
+def synthesize(body: SynthesizeRequest, request: Request):
+    audio_bytes, mime_type = call_service(get_audio, "synthesize", body.text, body.language)
+    filename = str(uuid.uuid4()) + AUDIO_EXTENSIONS.get(mime_type, ".bin")
+    (AUDIO_DIR / filename).write_bytes(audio_bytes)
+    return {"audio_url": str(request.base_url) + "audio/" + filename, "mime_type": mime_type}
+
+
+@app.get("/audio/{filename}")
+def get_audio_file(filename: str):
+    path = AUDIO_DIR / Path(filename).name  # .name empêche d'aller chercher d'autres dossiers
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Audio introuvable ou expiré.")
+    return FileResponse(path)
+
+
+@app.post("/commands")
+def command(body: CommandRequest):
+    raw = call_service(get_llm, "interpret_intent", body.text, {"screen": body.screen})
+    action = raw.get("action") if isinstance(raw, dict) else None
+    # Liste blanche : on ne laisse passer que les actions autorisées
+    if isinstance(action, str) and action in ALLOWED_ACTIONS:
+        return {"intent": "navigate", "action": action}
+    return {"intent": "unknown", "action": None}
