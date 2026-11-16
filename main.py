@@ -21,6 +21,8 @@ from fastapi import Request
 from fastapi.responses import FileResponse
 
 from services import get_audio, get_llm
+from errors import InvalidServiceResponseError, RateLimitedError
+from schemas import all_allowed_actions, intent_for_action
 
 MAX_UPLOAD_MB = 20
 STORAGE = Path("storage")
@@ -239,10 +241,8 @@ def get_course(course_id: str):
     }
 
 
-ALLOWED_ACTIONS = {
-    "open_library", "go_home", "start_audio", "pause_audio",
-    "resume_audio", "stop_audio", "volume_up", "volume_down", "next",
-}
+ALLOWED_ACTIONS = all_allowed_actions()  # liste unique, définie dans schemas.py
+MAX_AUDIO_MB = 10
 MAX_AUDIO_MB = 10
 AUDIO_DIR = STORAGE / "audio"
 AUDIO_DIR.mkdir(exist_ok=True)
@@ -276,17 +276,17 @@ def age_from_range(age_range: str) -> int:
 
 
 def call_service(get_service, method: str, *args):
-    """Appelle l'IA ou l'audio. Si ça plante, on renvoie une erreur 503 claire."""
+    """Appelle l'IA ou l'audio et traduit leurs pannes en erreurs claires."""
     try:
         return getattr(get_service(), method)(*args)
+    except RateLimitedError:
+        raise HTTPException(status_code=429, detail="Trop de demandes en ce moment. Réessaie dans une minute.")
+    except InvalidServiceResponseError:
+        raise HTTPException(status_code=502, detail="L'assistant a renvoyé une réponse invalide.")
     except Exception:
         logging.exception("Erreur dans un service IA/audio")
-        raise HTTPException(
-            status_code=503,
-            detail="Le service est momentanément indisponible. Réessaie dans un instant.",
-        )
-
-
+        raise HTTPException(status_code=503, detail="Le service est momentanément indisponible. Réessaie dans un instant.")
+    
 @app.delete("/courses/{course_id}")
 def delete_course(course_id: str):
     find_course(course_id)  # renvoie une erreur 404 si le cours n'existe pas
@@ -397,9 +397,12 @@ def get_audio_file(filename: str):
 
 @app.post("/commands")
 def command(body: CommandRequest):
-    raw = call_service(get_llm, "interpret_intent", body.text, {"screen": body.screen})
-    action = raw.get("action") if isinstance(raw, dict) else None
-    # Liste blanche : on ne laisse passer que les actions autorisées
+    # 1. Règles rapides et sûres ; 2. sinon l'IA propose une action
+    action = call_service(get_audio, "match_command", body.text)
+    if not action:
+        raw = call_service(get_llm, "interpret_intent", body.text, {"screen": body.screen})
+        action = raw.get("action") if isinstance(raw, dict) else None
+    # Liste blanche : seules les actions autorisées passent
     if isinstance(action, str) and action in ALLOWED_ACTIONS:
-        return {"intent": "navigate", "action": action}
+        return {"intent": intent_for_action(action), "action": action}
     return {"intent": "unknown", "action": None}
