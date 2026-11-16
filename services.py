@@ -1,36 +1,57 @@
 """Services IA et audio.
 
-Pour l'instant : versions SIMULEES (mocks). Quand les collègues livrent
-llm_service.py (Personne 1) et audio_service.py (Personne 4), il suffira de
-passer USE_MOCKS à False : le reste du backend ne change pas.
+USE_MOCK_LLM=true   : faux service IA ; false : llm_service.py (collègue IA) via RealLLM
+USE_MOCK_AUDIO=true : faux service audio ; false : audio_service.py (collègue) via RealAudio
+
+RealLLM et RealAudio traduisent entre les modules des collègues (objets Pydantic, tuples,
+erreurs propres) et le backend (dictionnaires, erreurs de errors.py).
 """
 import io
+import logging
 import math
+import os
 import struct
 import wave
 
-USE_MOCKS = True
+from dotenv import load_dotenv
 
-# Mots reconnus par le faux "interpréteur d'intentions".
+from errors import InvalidServiceResponseError, RateLimitedError, ServiceUnavailableError
+from schemas import intent_for_action
+
+load_dotenv()  # lit .env (clés secrètes et interrupteurs)
+
+USE_MOCK_LLM = os.getenv("USE_MOCK_LLM", "true").lower() == "true"
+USE_MOCK_AUDIO = os.getenv("USE_MOCK_AUDIO", "true").lower() == "true"
+
+# Mots reconnus par les faux services. Les actions sont celles de schemas.py.
 # L'ordre compte : le premier mot trouvé gagne.
 KEYWORDS = {
     "bibliothèque": "open_library",
     "bibliotheque": "open_library",
     "accueil": "go_home",
+    "paramètres": "open_settings",
+    "parametres": "open_settings",
     "pause": "pause_audio",
     "reprend": "resume_audio",
     "arrête": "stop_audio",
     "arrete": "stop_audio",
     "stop": "stop_audio",
-    "plus fort": "volume_up",
-    "moins fort": "volume_down",
-    "suivant": "next",
-    "lecture": "start_audio",
-    "lire": "start_audio",
+    "suivant": "next_section",
+    "lecture": "play_audio",
+    "lire": "play_audio",
+    "question": "open_chat",
 }
 
 
-def _beep_wav() -> bytes:
+def _keyword_action(text):
+    text = (text or "").lower()
+    for word, action in KEYWORDS.items():
+        if word in text:
+            return action
+    return None
+
+
+def _beep_wav():
     """Fabrique un petit son (bip de 0,5 seconde) au format WAV."""
     rate = 16000
     frames = b"".join(
@@ -46,19 +67,25 @@ def _beep_wav() -> bytes:
     return buffer.getvalue()
 
 
+# ---------------------------------------------------------------- faux services
 class MockLLM:
-    """Faux module d'IA (même fonctions que celui de la Personne 1)."""
+    """Faux module d'IA. Même forme de réponses que le vrai (voir schemas.py)."""
 
     def adapt_course(self, text, language, age):
         lines = [line for line in text.splitlines() if line.strip()]
         return {
             "title": lines[0][:60] if lines else "Cours",
+            "language": language,
+            "age_group": str(age),
             "sections": [
                 {
                     "heading": "Résumé simulé",
                     "explanation": text[:200],
                     "examples": ["Exemple simulé 1", "Exemple simulé 2"],
                     "activities": ["Activité simulée"],
+                    "image_descriptions": [],
+                    "image_query": "",
+                    "image_alt": "",
                 }
             ],
         }
@@ -70,35 +97,100 @@ class MockLLM:
         }
 
     def answer_general(self, question, language, history):
-        return {"answer": f"[Simulé] Réponse générale à : {question}", "uncertain": False}
+        return {
+            "answer": f"[Simulé] Réponse générale à : {question} (historique : {len(history)} messages)",
+            "uncertain": False,
+        }
 
     def interpret_intent(self, utterance, context):
-        text = utterance.lower()
-        for word, action in KEYWORDS.items():
-            if word in text:
-                return {"intent": "navigate", "action": action}
+        action = _keyword_action(utterance)
+        if action:
+            return {"intent": intent_for_action(action), "action": action}
         return {"intent": "unknown", "action": None}
 
 
 class MockAudio:
-    """Faux module audio (même fonctions que celui de la Personne 4)."""
+    """Faux module audio."""
 
-    def synthesize(self, text, language):
+    def synthesize(self, text, language, speed=1.0):
         return _beep_wav(), "audio/wav"  # un bip, pour pouvoir tester la lecture
 
     def transcribe(self, audio_bytes, language):
         return "ouvre la bibliothèque"
 
+    def match_command(self, text):
+        return _keyword_action(text)
+
+
+# ------------------------------------------------------------------ vrais services
+class RealLLM:
+    """Adaptateur autour de llm_service.py (objets Pydantic et texte brut)."""
+
+    def __init__(self):
+        import llm_service  # le module de la personne IA
+        self.module = llm_service
+
+    def _call(self, function, *args):
+        try:
+            return function(*args)
+        except self.module.LLMError as error:
+            logging.error("Erreur du module IA (code %s) : %s", error.status, error)
+            if error.status == 429:
+                raise RateLimitedError(str(error))
+            if error.status == 502:
+                raise InvalidServiceResponseError(str(error))
+            raise ServiceUnavailableError(str(error))
+
+    def adapt_course(self, text, language, age):
+        lesson = self._call(self.module.adapt_course, text, language, age)
+        return lesson.model_dump(mode="json")
+
+    def answer_course(self, question, context, language):
+        answer = self._call(self.module.answer_course, question, context, language)
+        # Quand l'information n'est pas dans le cours, le module répond par une phrase fixe
+        uncertain = any(phrase in answer for phrase in self.module.NOT_IN_COURSE.values())
+        return {"answer": answer, "uncertain": uncertain}
+
+    def answer_general(self, question, language, history):
+        turns = [
+            self.module.ChatTurn(role=item["role"], text=item.get("content") or item.get("text", ""))
+            for item in history
+        ]
+        answer = self._call(self.module.answer_general, question, language, turns)
+        return {"answer": answer, "uncertain": False}
+
+    def interpret_intent(self, utterance, context):
+        command = self._call(self.module.interpret_intent, utterance, context)
+        return command.model_dump(mode="json")
+
+
+class RealAudio:
+    """Adaptateur autour de audio_service.py (tuples et AudioError)."""
+
+    def __init__(self):
+        import audio_service  # le module audio
+        self.module = audio_service
+
+    def synthesize(self, text, language, speed=1.0):
+        try:
+            return self.module.synthesize(text, language, speed)
+        except self.module.AudioError as error:
+            logging.error("Erreur de synthèse vocale : %s", error)
+            raise ServiceUnavailableError(str(error))
+
+    def transcribe(self, audio_bytes, language):
+        text, status = self.module.transcribe(audio_bytes, language)
+        if status == "unavailable":
+            raise ServiceUnavailableError("Aucun moteur de transcription n'est configuré.")
+        return text
+
+    def match_command(self, text):
+        return self.module.match_command(text)
+
 
 def get_llm():
-    if USE_MOCKS:
-        return MockLLM()
-    import llm_service  # fichier de la Personne 1
-    return llm_service
+    return MockLLM() if USE_MOCK_LLM else RealLLM()
 
 
 def get_audio():
-    if USE_MOCKS:
-        return MockAudio()
-    import audio_service  # fichier de la Personne 4
-    return audio_service
+    return MockAudio() if USE_MOCK_AUDIO else RealAudio()
