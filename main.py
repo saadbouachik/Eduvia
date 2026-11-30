@@ -1,10 +1,17 @@
 import io
+import os
+import secrets
 import shutil
+import smtplib
+import ssl
 import sqlite3
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from pathlib import Path
+from threading import Lock
 from typing import Literal, Optional
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -42,6 +49,7 @@ def frontend():
 
 ERROR_CODES = {
     400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
     404: "NOT_FOUND",
     405: "METHOD_NOT_ALLOWED",
     413: "PAYLOAD_TOO_LARGE",
@@ -152,6 +160,78 @@ class SynthesizeRequest(BaseModel):
 class CommandRequest(BaseModel):
     text: str
     screen: Optional[str] = None
+
+
+class AdultLoginRequest(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{4}$")
+
+
+class AdultRecoveryRequest(BaseModel):
+    email: str = Field(max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+def adult_code() -> str:
+    code = os.getenv("ADULT_CODE", "")
+    if not re.fullmatch(r"[0-9]{4}", code):
+        raise HTTPException(503, "Le code adulte doit être configuré par le responsable.")
+    return code
+
+
+recovery_lock = Lock()
+recovery_last_attempt = None
+
+
+@app.post("/api/adult/login")
+def adult_login(data: AdultLoginRequest):
+    if not secrets.compare_digest(data.code, adult_code()):
+        raise HTTPException(401, "Code incorrect.")
+    return {"ok": True}
+
+
+@app.post("/api/adult/recover")
+def recover_adult_code(data: AdultRecoveryRequest):
+    global recovery_last_attempt
+    code = adult_code()
+    recipient = os.getenv("ADULT_RECOVERY_EMAIL", "").strip()
+    host = os.getenv("SMTP_HOST", "").strip()
+    sender = os.getenv("SMTP_FROM", "").strip()
+    if not all((recipient, host, sender)):
+        raise HTTPException(503, "La récupération par e-mail doit être configurée par le responsable.")
+
+    response = {"message": "Si cette adresse est enregistrée, elle recevra un e-mail contenant le code."}
+    if data.email.casefold() != recipient.casefold():
+        return response
+
+    with recovery_lock:
+        now = time.monotonic()
+        if recovery_last_attempt is not None and now - recovery_last_attempt < 60:
+            return response
+        recovery_last_attempt = now
+
+    try:
+        mail = EmailMessage()
+        mail["Subject"] = "Nour Classe — récupération du code adulte"
+        mail["From"] = sender
+        mail["To"] = recipient
+        mail.set_content(f"Bonjour,\n\nVotre code adulte Nour Classe est : {code}\n")
+        port = int(os.getenv("SMTP_PORT", "587"))
+        context = ssl.create_default_context()
+        use_ssl = os.getenv("SMTP_SSL", "false").strip().lower() == "true"
+        client = (
+            smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+            if use_ssl else smtplib.SMTP(host, port, timeout=15)
+        )
+        with client as smtp:
+            if not use_ssl:
+                smtp.starttls(context=context)
+            username = os.getenv("SMTP_USERNAME", "")
+            if username:
+                smtp.login(username, os.getenv("SMTP_PASSWORD", ""))
+            smtp.send_message(mail)
+    except (OSError, smtplib.SMTPException, ValueError):
+        logging.error("Échec de l'envoi de l'e-mail de récupération adulte.")
+        raise HTTPException(503, "Envoi impossible pour le moment. Réessaie plus tard.")
+    return response
 
 
 # ---------- Les endpoints ----------

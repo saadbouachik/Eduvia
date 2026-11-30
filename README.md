@@ -43,6 +43,18 @@ importé lorsque son lecteur est ouvert.
 
 Les modes simulés du backend restent disponibles pour les essais sans clé API.
 
+## Accès adulte et récupération du code
+
+Dans `.env`, renseigner `ADULT_CODE` avec le code à quatre chiffres choisi
+par le responsable. Le serveur vérifie le code saisi dans l'interface.
+
+Pour activer « Code oublié ? », renseigner `ADULT_RECOVERY_EMAIL`,
+`SMTP_HOST` et `SMTP_FROM`. Utiliser le port 587 avec STARTTLS, ou le
+port 465 avec `SMTP_SSL=true`. Si le serveur SMTP demande une
+authentification, renseigner `SMTP_USERNAME` et `SMTP_PASSWORD`.
+Relancer FastAPI après la configuration. Le code est envoyé uniquement
+à l'adresse enregistrée dans `ADULT_RECOVERY_EMAIL`.
+
 ## Activer le service LLM depuis le front-end
 
 Dans `.env`, renseigner `USE_MOCK_LLM=false`, `LLM_BASE_URL`,

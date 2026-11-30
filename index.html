@@ -26,10 +26,41 @@ input,select,textarea{padding:12px;border-radius:14px;border:2px solid var(--vi)
 .badge{font-size:.75em;padding:2px 10px;border-radius:99px;background:var(--su);color:#3b2f00;font-weight:700}.st{font-size:.8em;padding:2px 10px;border-radius:99px}.st.ok{background:#c9f5e5;color:#0b3b2e}.st.no{background:#ffd9d9;color:#6a0f0f}
 .pin{display:grid;grid-template-columns:repeat(3,78px);gap:10px;justify-content:center}.pin button{min-height:66px}
 .cat{font-size:4em}h1{margin:.2em 0;font-size:1.8em}h3{margin:.6em 0 .2em}.lc{text-align:start;color:var(--tx);background:var(--cd);border:2px solid rgba(109,91,232,.25);display:flex;flex-direction:column;gap:4px;min-height:150px}
-.dock{position:fixed;z-index:6;background:var(--cd);border:2px solid var(--mi);display:none;flex-direction:column;padding:10px}.dk .dock{display:flex}
+.dock{position:fixed;z-index:6;background:var(--bg);border:0;display:none;flex-direction:column;padding:10px}.dk .dock{display:flex}
+.minou-chat{background:transparent;border:0;border-radius:0;box-shadow:none}
+.handicaps{border:1px solid var(--vi);border-radius:14px;padding:12px;min-width:0;max-width:100%}.handicaps label{display:flex;gap:10px;align-items:center;margin:8px 0}.handicaps input{width:22px;height:22px;flex-shrink:0}.blind .txt{font-size:1.7em}.blind .desc{font-size:1.2em}.dys .bub{line-height:2;letter-spacing:.05em}.mic.on{outline:3px solid var(--su);outline-offset:2px}
+.course-dialog{width:min(760px,calc(100% - 24px));max-height:90dvh;overflow:auto;background:var(--bg);color:var(--tx);border:2px solid var(--vi);border-radius:24px;padding:20px}.course-dialog::backdrop{background:rgba(0,0,0,.65)}.course-dialog label{display:block;margin:14px 0}.course-dialog input,.course-dialog textarea{display:block;width:100%;margin-top:6px}.course-dialog textarea{min-height:100px}.course-dialog .scene{font-size:2.5em}.course-dialog .dialog-head{display:flex;gap:12px;align-items:center}.course-dialog .dialog-head h2{flex:1;margin:0;overflow-wrap:anywhere}.course-dialog .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.lc b{overflow-wrap:anywhere}
+.dock .bot,.minou-chat .bot{border:0}
 .dcb{flex:1;min-height:90px;overflow:auto}.dock .row{flex-wrap:nowrap}.dock input{min-width:0}.dock button{min-height:44px;padding:4px 12px}
 @media(min-width:900px){.dock{top:62px;bottom:0;inset-inline-end:0;width:350px;border-radius:24px 0 0 0}.dk .wrap{max-width:none;margin-inline:0 360px}.dk .nav{inset-inline-end:350px}.dock .tg{display:none}}
 @media(max-width:899px){.dock{inset-inline:0;bottom:70px;border-radius:20px 20px 0 0;max-height:60vh}.dock.cl .dcb{display:none}.dk .wrap{padding-bottom:270px}}
+/* Identité visuelle commune : mêmes commandes, présentation plus soignée. */
+:root{--bg:#101827;--cd:#1b273b;--tx:#edf2fc;--vi:#6854d8;--or:#b94f13;--mi:#14775f;--su:#f3cf72;--pk:#bd3459;--line:#34435c;--muted:#b6c3d9;--shadow:0 12px 32px rgba(0,0,0,.14)}
+:root[data-day]{--bg:#f3f5fa;--cd:#fff;--tx:#202d45;--line:#dce3ef;--muted:#53647c;--shadow:0 10px 30px rgba(30,48,81,.06)}
+:root[data-hc]{--bg:#000;--cd:#000;--tx:#fff;--vi:#5140b8;--line:#fff;--muted:#fff;--shadow:none}
+body{line-height:1.65}button{border-radius:14px;padding:12px 18px;transition:background .18s,box-shadow .18s,transform .18s}button:active{transform:scale(.98)}button:disabled{opacity:.65;cursor:wait}button:hover{box-shadow:0 5px 16px rgba(0,0,0,.16)}
+.gh{border:1px solid var(--line)}.gh:hover{background:var(--cd);border-color:var(--vi)}
+input,select,textarea{border:1px solid var(--line);border-radius:12px;padding:13px 14px;line-height:1.6}input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}input:focus,textarea:focus,select:focus{border-color:var(--vi)}input[type=checkbox],input[type=range]{accent-color:var(--vi)}
+.wrap{max-width:1080px;padding:30px 24px 132px}.wrap>h1{margin-bottom:22px}h1{font-size:1.9em;line-height:1.3}h2{line-height:1.4}h3{margin:.7em 0 .45em}small{line-height:1.5}
+.tb{min-height:70px;padding:12px 24px;gap:14px;border-bottom:1px solid var(--line);background:var(--bg)}.tb button{border-radius:12px}.brand{display:flex;align-items:center;gap:10px;font-size:.95em;font-weight:700;white-space:nowrap}.brand-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--vi);color:#fff;font-size:1.2em}
+.tb{flex-wrap:wrap}
+.c{border:1px solid var(--line);border-radius:20px;padding:24px;margin-bottom:20px;box-shadow:var(--shadow)}.g{gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));margin-bottom:22px}.row{gap:12px;margin:12px 0}.row>.sp{min-width:0}
+.big{min-height:166px;align-items:flex-start;text-align:start;padding:24px;gap:8px;border-radius:20px;box-shadow:var(--shadow)}.big i{font-size:2.1em;line-height:1.3}.big small{font-size:.8em;opacity:.95}.big:hover{transform:translateY(-3px)}
+.lc{padding:22px;gap:12px;border:1px solid var(--line);box-shadow:var(--shadow);min-height:220px}.lc:hover{border-color:var(--vi);transform:translateY(-3px)}.lc b{font-size:1.05em}.lc small{color:var(--muted);margin-top:auto}.badge{background:var(--cd);color:var(--tx);border:1px solid var(--line);padding:5px 11px;font-size:.75em}.st{padding:5px 11px;font-weight:700}.lc .badge,.lc .st{align-self:flex-start}
+.nav{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));gap:8px;border-top:1px solid var(--line);box-shadow:0 -8px 28px rgba(0,0,0,.06)}.nav button{border-radius:14px;min-height:62px;max-width:210px}.nav{justify-content:center}.nav button:not(.on):hover{background:var(--bg)}.nav .on{box-shadow:0 4px 12px rgba(104,84,216,.22)}
+.scene{padding:24px;border-radius:16px}.desc{border-inline-start-width:4px;padding:16px;line-height:1.8}.lab{color:#b8aaff}:root[data-day] .lab{color:#5842bc}
+.bub{padding:14px 18px;margin:12px 0;line-height:1.8;overflow-wrap:anywhere}.bot{background:var(--cd);border:1px solid var(--line)}.me{border-end-end-radius:5px}.bot{border-end-start-radius:5px}.cb{padding:8px 0;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.dock{background:var(--bg);border:0;border-radius:0;padding:18px 16px;box-shadow:none}.dock>.row:first-child{flex-wrap:wrap;gap:8px}.dock>.row:first-child>b{flex-basis:100%;font-size:1.1em;margin-bottom:4px}.dock>.row:last-child{flex-wrap:wrap;gap:8px}.dock input{flex-basis:100%;width:100%}.dock .bot,.minou-chat .bot{background:transparent;border:0;box-shadow:none}.minou-chat{padding:8px 0;background:transparent;border:0;box-shadow:none}
+.handicaps{border-color:var(--line);padding:16px;flex:1 1 260px}.handicaps legend{padding:0 8px;font-size:.85em;font-weight:700}.handicaps label{padding:7px 4px;border-radius:8px}.handicaps label:has(input:checked){background:rgba(104,84,216,.12)}.handicaps input{margin:0}
+.pin{gap:12px;margin:24px auto;grid-template-columns:repeat(3,80px)}.pin button{background:var(--cd);border:1px solid var(--line);font-size:1.3em;box-shadow:var(--shadow)}.pin button.mi{background:var(--mi)}
+.course-dialog{border:1px solid var(--line);padding:28px;box-shadow:0 24px 80px rgba(0,0,0,.35)}.course-dialog .dialog-head{padding-bottom:16px;border-bottom:1px solid var(--line)}.course-dialog .actions{padding-top:18px;border-top:1px solid var(--line)}.toast{box-shadow:var(--shadow);padding:14px 20px}
+body[data-page=wel] .wrap{padding-top:clamp(30px,7vh,90px)}body[data-page=wel] h1{font-size:clamp(2em,6vw,3em);margin:12px 0 36px}body[data-page=wel] .cat{display:grid;place-items:center;width:116px;height:116px;margin:auto;border-radius:32px;background:var(--cd);border:1px solid var(--line);box-shadow:var(--shadow)}
+@media(min-width:900px){.dock{top:74px;width:350px}.dk .wrap{margin-inline:0 350px;padding-inline:28px}.dk .nav{inset-inline-end:350px}}
+@media(max-width:899px){.dock{bottom:83px;max-height:58vh}.dk .wrap{padding-bottom:370px}}
+@media(max-width:560px){.wrap{padding:24px 16px 130px}.tb{padding:10px 12px;gap:8px}.brand{font-size:.8em;gap:6px}.brand-icon{width:30px;height:30px}.tb .badge{max-width:90px;overflow:hidden;text-overflow:ellipsis}.c{padding:18px}.g{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}.big{min-height:150px;padding:18px 14px;font-size:1em}.lc{padding:16px}.nav{gap:4px;padding-inline:6px}.nav button{padding:5px 3px;font-size:.7em}.course-dialog{padding:18px}.course-dialog .actions button{width:100%}.dock{padding:12px 16px}body[data-page=wel] .g{grid-template-columns:1fr}.sl{grid-template-columns:1fr}}
+@media(max-width:360px){.brand-text{display:none}.g{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){button{transition:none}.big:hover,.lc:hover{transform:none}}
+:root[data-hc] .lab{color:#fff}:root[data-hc] .badge,:root[data-hc] .st{background:#000;color:#fff;border:1px solid #fff}:root[data-hc] .desc{background:#000;border-color:#fff}:root[data-hc] .scene{background:#000;border:1px solid #fff}
 </style></head><body><div id="app"></div><div id="dock" class="dock cl"></div><div id="tt"></div>
 <script>
 // Les requêtes utilisent le même serveur que cette page.
@@ -51,7 +82,9 @@ let L=[{id:1,l:'fr',m:'fr',ti:'Les animaux de la ferme',em:'🐄',ok:1,r:'À la 
 {id:3,l:'ar',m:'ar',ti:'الحيوانات',em:'🐪',ok:1,r:'الجمل حيوان الصحراء.',sl:[{e:'🐪🌵',t:'الجمل يعيش في الصحراء.',d:'جمل بني كبير يقف بجانب صبار أخضر تحت شمس حارة.'},{e:'🐈🐟',t:'القطة تحب السمك.',d:'قطة رمادية تنظر إلى سمكة صغيرة في وعاء على اليمين.'}]},
 {id:4,l:'fr',m:'ma',ti:'Compter jusqu’à 5',em:'🔢',ok:0,r:'On compte les pommes : un, deux, trois.',sl:[{e:'🍎🍎🍎',t:'Il y a trois pommes. Un, deux, trois !',d:'Trois pommes rouges posées côte à côte sur une table.'}]}];
 try{const j=JSON.parse(localStorage.nc2||'{}');if(j.K)K=j.K;if(j.L)L=j.L;if(j.day)S.day=true}catch(e){}
-const save=()=>{try{localStorage.nc2=JSON.stringify({K,L,day:S.day})}catch(e){}},H=()=>S.kid?S.kid.h:'other',cur=()=>L.find(x=>x.id==S.cur)||L[0],lg=l=>l.l=='ar'?'ar-SA':'fr-FR',lgOf=x=>/[\u0600-\u06FF]/.test(x)?'ar-SA':'fr-FR';
+function handicaps(k){return [...new Set((Array.isArray(k?.h)?k.h:[k?.h]).filter(h=>Object.hasOwn(HL,h)))]}
+K.forEach(k=>k.h=handicaps(k));
+const save=()=>{try{localStorage.nc2=JSON.stringify({K,L,day:S.day})}catch(e){}},H=()=>handicaps(S.kid),hasH=h=>H().includes(h),autoVoice=()=>hasH('blind')&&!hasH('deaf'),cur=()=>L.find(x=>x.id==S.cur)||L[0],lg=l=>l.l=='ar'?'ar-SA':'fr-FR',lgOf=x=>/[\u0600-\u06FF]/.test(x)?'ar-SA':'fr-FR';
 let TT;function toast(m){const e=$('#tt');e.innerHTML='<div class="toast" role="status">'+esc(m)+'</div>';clearTimeout(TT);TT=setTimeout(()=>e.innerHTML='',2800)}
 
 /* ---------- Lecture audio : lire / pause / reprendre / arrêter / volume ---------- */
@@ -62,6 +95,7 @@ function stat(){const e=$('#ps');if(e)e.textContent=P.pau?'⏸':P.on?'🔊':''}
 function stop(){P.id++;P.on=P.pau=P.vc=0;P.cb=null;P.t=Date.now();speechSynthesis.cancel();speechSynthesis.resume();if(AU){AU.pause();AU=null}stat()}
 function say(x,g,k,cb){stop();x=(x||'').trim();if(!x)return;P.txt=x;P.pos=0;P.lg=g||lgOf(x);P.k=k||'';P.cb=cb||null;begin(0)}
 function stopUser(){S.tok++;stop()}
+function stopMinouButton(){return `<button class="pk" onclick="stopChat()" aria-label="${S.ar?'إيقاف صوت مينو':'Arrêter la voix de Minou'}">⏹ ${t('Arrêter')}</button>`}
 function done(){P.on=0;P.t=Date.now();stat();const c=P.cb;P.cb=null;c&&c()}
 function begin(from){const id=++P.id,v=voice(P.lg);P.on=1;P.pau=0;stat();
  if(!v){srv(P.txt.slice(from));return}
@@ -86,13 +120,14 @@ function sayD(j){const l=cur();say(l.sl[j].d,lg(l),'d'+j)}
 
 /* ---------- Navigation ---------- */
 function go(p,c){stop();S.h.push(S.pg);S.pg=p;if(c!=null)S.cur=c;draw();scrollTo(0,0)}
-function back(){stop();if(['home','dash'].includes(S.pg)||!S.h.length){S.role=S.kid=null;S.h=[];S.pg='wel';S.chat=[];listen(0);draw()}else{S.pg=S.h.pop();draw()}}
-function nextL(d){let i=L.findIndex(l=>l.id==S.cur);i=(i+d+L.length)%L.length;S.cur=L[i].id;if(S.pg!='read')go('read');else{stop();draw();scrollTo(0,0)}if(H()=='blind')say(L[i].ti,lg(L[i]))}
-function openSub(x){const m=/math/.test(x)?'ma':/arabe/.test(x)?'ar':'fr',l=L.find(z=>z.m==m);if(!l){say('Aucun cours trouvé.');return}S.cur=l.id;if(S.pg!='read')go('read');else{stop();draw()}if(H()=='blind')say(l.ti,lg(l))}
+function back(){stop();if(['home','dash'].includes(S.pg)||!S.h.length){stopChat();S.role=S.kid=null;S.h=[];S.pg='wel';S.chat=[];listen(0);draw()}else{S.pg=S.h.pop();draw()}}
+function quit(){stopChat();listen(0);closeCourse();S.role=S.kid=null;S.h=[];S.pg='wel';S.chat=[];S.busy=0;S.pn='';S.cur=null;S.dx=false;draw();scrollTo(0,0);const title=$('#app h1');if(title){title.setAttribute('tabindex','-1');title.focus()}}
+function nextL(d){let i=L.findIndex(l=>l.id==S.cur);i=(i+d+L.length)%L.length;S.cur=L[i].id;if(S.pg!='read')go('read');else{stop();draw();scrollTo(0,0)}if(autoVoice())say(L[i].ti,lg(L[i]))}
+function openSub(x){const m=/math/.test(x)?'ma':/arabe/.test(x)?'ar':'fr',l=L.find(z=>z.m==m);if(!l){say('Aucun cours trouvé.');return}S.cur=l.id;if(S.pg!='read')go('read');else{stop();draw()}if(autoVoice())say(l.ti,lg(l))}
 
 /* ---------- Commandes vocales (micro toujours actif pour l'élève aveugle) ---------- */
 let REC=null;
-function mi(){document.querySelectorAll('.mic').forEach(b=>b.classList.toggle('on',!!S.mic));const d=$('#ds');if(d)d.textContent=S.mic?'🎤':''}
+function mi(){document.querySelectorAll('.mic').forEach(b=>{b.classList.toggle('on',!!S.mic);b.setAttribute('aria-pressed',String(!!S.mic));b.setAttribute('aria-label',S.mic?'Désactiver le micro':'Activer le micro');b.title=S.mic?'Désactiver le micro':'Activer le micro'});const d=$('#ds');if(d)d.textContent=S.mic?'🎤':''}
 function listen(on){if(!on){S.mic=0;try{REC&&REC.stop()}catch(e){}REC=null;mi();return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){toast('Micro non pris en charge : utilise Chrome ou Edge.');return}if(REC)return;
  const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=false;REC=r;S.mic=1;
@@ -105,8 +140,8 @@ function onVoice(raw){if(S.role!='kid')return;raw=raw.replace(/^\s*(hey |dis |oh
  if(chatCommandCandidate(raw)){send(raw,1);return}
  if(S.pg=='chat'){if(!/^(stop|arrete|retour|quitte|ferme|accueil|mes cours)/.test(x)){send(raw,1);return}}
  else if(QW.test(x)){send(raw,1);return}
- const C=[[/\b(stop|arrete|arreter|termine)\b/,stopUser],[/pause/,pause],[/reprend|continue|reprise/,()=>P.pau?resume():readText()],[/math|arabe|francais/,()=>openSub(x)],[/descri|image/,readDesc],[/\b(lis|lire|lecture|texte)\b/,readText],[/suivant|prochain/,()=>nextL(1)],[/precedent|avant/,()=>nextL(-1)],[/plus fort|augmente|monte/,()=>setVol(S.vol+.25)],[/moins fort|baisse|diminue/,()=>setVol(S.vol-.25)],[/\bchat\b|assistant/,()=>S.pg!='chat'&&go('chat')],[/retour|accueil|menu|ferme|quitte/,back],[/liste|quels cours|mes cours/,()=>say('Les cours : '+L.map(l=>l.ti).join(', '))],[/aide/,()=>say('Tu peux dire : lire le texte, lire la description, pause, reprends, arrête, cours suivant, cours précédent, ouvre maths, français ou arabe, ouvre le chat, plus fort, moins fort, retour. Pose aussi ta question à Minou à tout moment.')]];
- const m=C.find(c=>c[0].test(x));if(m){toast('« '+raw.trim()+' »');m[1]()}else if(x.split(' ').length>=2)send(raw,1);else if(H()=='blind')say("Je n'ai pas compris.")}
+ const C=[[/\b(stop|arrete|arreter|termine)\b/,stopChat],[/pause/,pause],[/reprend|continue|reprise/,()=>P.pau?resume():readText()],[/math|arabe|francais/,()=>openSub(x)],[/descri|image/,readDesc],[/\b(lis|lire|lecture|texte)\b/,readText],[/suivant|prochain/,()=>nextL(1)],[/precedent|avant/,()=>nextL(-1)],[/plus fort|augmente|monte/,()=>setVol(S.vol+.25)],[/moins fort|baisse|diminue/,()=>setVol(S.vol-.25)],[/\bchat\b|assistant/,()=>S.pg!='chat'&&go('chat')],[/retour|accueil|menu|ferme|quitte/,back],[/liste|quels cours|mes cours/,()=>say('Les cours : '+L.map(l=>l.ti).join(', '))],[/aide/,()=>say('Tu peux dire : lire le texte, lire la description, pause, reprends, arrête, cours suivant, cours précédent, ouvre maths, français ou arabe, ouvre le chat, plus fort, moins fort, retour. Pose aussi ta question à Minou à tout moment.')]];
+ const m=C.find(c=>c[0].test(x));if(m){toast('« '+raw.trim()+' »');m[1]()}else if(x.split(' ').length>=2)send(raw,1);else if(autoVoice())say("Je n'ai pas compris.")}
 
 /* ---------- Assistant Minou ---------- */
 function chatCommandCandidate(raw){return /\b(ouvre|ouvrir|affiche|afficher|montre|montrer|va|aller|accede|emmene|retourne|retour)\b|افتح|وريني|حل ليا|بغيت/.test(nz(raw))}
@@ -143,7 +178,7 @@ function chatCommand(raw){
  }
  return null;
 }
-function chatR(){const h=S.chat.map((m,i)=>`<div class="bub ${m.w}">${esc(m.x)}${m.w=='bot'&&H()!='deaf'?`<button class="gh" onclick="say(clean(S.chat[${i}].x))" aria-label="Écouter">🔊</button>`:''}</div>`).join('')+(S.busy?'<div class="bub bot">…</div>':'');document.querySelectorAll('.cb').forEach(c=>{c.innerHTML=h;c.scrollTop=1e6})}
+function chatR(){const h=S.chat.map((m,i)=>`<div class="bub ${m.w}">${esc(m.x)}${m.w=='bot'&&!hasH('deaf')?`<button class="gh" onclick="say(clean(S.chat[${i}].x))" aria-label="Écouter">🔊</button>`:''}</div>`).join('')+(S.busy?'<div class="bub bot">…</div>':'');document.querySelectorAll('.cb').forEach(c=>{c.innerHTML=h;c.scrollTop=1e6})}
 function dockX(){const d=$('#dock');d&&d.classList.toggle('cl',!S.dx)}
 function sendFrom(id){const i=$('#'+id);send(i.value);i.value=''}
 let chatRequest=null;
@@ -151,7 +186,7 @@ function stopChat(){
  if(chatRequest){chatRequest.abort();chatRequest=null}
  S.busy=0;stopUser();chatR();
 }
-async function send(q,v){q=(q||'').trim();if(!q||S.busy)return;const rd=H()!='deaf'&&(v||H()=='blind'),tk=S.tok,pg=S.pg,cu=S.cur;let R=null;
+async function send(q,v){q=(q||'').trim();if(!q||S.busy)return;const rd=!hasH('deaf')&&(v||autoVoice()),tk=S.tok,pg=S.pg,cu=S.cur;let R=null;
  const command=chatCommand(q);
  if(command!==null){S.chat.push({w:'me',x:q},{w:'bot',x:command});S.dx=true;dockX();chatR();if(rd)say(clean(command));return}
  if(rd&&P.on&&!P.pau&&/^[td]/.test(P.k)){R={txt:P.txt,pos:P.pos,lg:P.lg,k:P.k};pause()}
@@ -169,15 +204,54 @@ async function send(q,v){q=(q||'').trim();if(!q||S.busy)return;const rd=H()!='de
 
 /* ---------- Élèves, import, listes ---------- */
 function kidLogin(){const k=K.find(k=>nz(k.n)==nz($('#kn').value)&&String(k.id)==$('#ki').value.trim());if(!k){toast(t('Prénom ou identifiant incorrect'));return}
- S.kid=k;S.role='kid';S.h=[];S.chat=[];S.pg='home';draw();if(k.h=='blind'){listen(1);say('Bonjour '+k.n+'. Je t’écoute.')}}
-function pinK(k){if(k=='⌫')S.pn=S.pn.slice(0,-1);else if(k=='✔'){if(S.pn=='1234'){S.pn='';S.role='ad';S.h=[];S.pg='dash';draw();return}toast('Code incorrect');S.pn=''}else if(S.pn.length<4)S.pn+=k;draw()}
-const opts=s=>Object.entries(HL).map(([k,v])=>`<option value="${k}" ${k==s?'selected':''}>${v}</option>`).join('');
+ listen(0);S.kid=k;S.role='kid';S.h=[];S.chat=[];S.pg='home';draw();if(hasH('blind'))listen(1);if(autoVoice())say('Bonjour '+k.n+'. Je t’écoute. Tu peux me poser une question ou demander de lire un cours.')}
+let adultLoginBusy=false;
+async function pinK(k){
+ if(adultLoginBusy)return;
+ if(k=='⌫')S.pn=S.pn.slice(0,-1);
+ else if(k=='✔'){
+  if(S.pn.length!==4){toast('Saisis les 4 chiffres du code.');return}
+  adultLoginBusy=true;
+  try{await postJSON('/api/adult/login',{code:S.pn});if(S.pg=='pin'){S.role='ad';S.h=[];S.pg='dash'}}
+  catch(e){if(S.pg=='pin')toast(e.message||'Connexion impossible.')}
+  finally{adultLoginBusy=false;S.pn=''}
+ }else if(S.pn.length<4)S.pn+=k;
+ draw();
+}
+async function recoverCode(event){
+ event.preventDefault();
+ const form=event.currentTarget,button=form.querySelector('button'),status=form.nextElementSibling;
+ button.disabled=true;status.textContent='Envoi en cours…';
+ try{const result=await postJSON('/api/adult/recover',{email:form.elements.email.value.trim()});status.textContent=result.message}
+ catch(e){status.textContent=e.message||'Envoi impossible. Réessaie plus tard.'}
+ finally{button.disabled=false}
+}
+function handicapFields(k,i){const selected=handicaps(k);return `<fieldset class="handicaps"><legend>Handicaps (plusieurs choix possibles)</legend>${Object.entries(HL).map(([h,label])=>`<label><input type="checkbox" name="handicap" value="${h}" ${selected.includes(h)?'checked':''} ${i==null?'':`onchange="updateHandicaps(${i},this.closest('fieldset'))"`}> ${label}</label>`).join('')}</fieldset>`}
+function selectedHandicaps(container){return Array.from(container.querySelectorAll('input[name="handicap"]:checked'),input=>input.value)}
+function updateHandicaps(i,container){K[i].h=selectedHandicaps(container);save()}
 function nid(){let i;do{i=String(100+Math.floor(Math.random()*900))}while(K.some(k=>k.id==i));return i}
-function addK(){const n=$('#an').value.trim(),i=$('#ai').value.trim();if(!n||!i){toast('Prénom et identifiant requis');return}if(K.some(k=>k.id==i)){toast('Cet identifiant existe déjà');return}K.push({n,id:i,h:$('#ah').value});save();draw()}
+function addK(){const n=$('#an').value.trim(),i=$('#ai').value.trim();if(!n||!i){toast('Prénom et identifiant requis');return}if(K.some(k=>k.id==i)){toast('Cet identifiant existe déjà');return}K.push({n,id:i,h:selectedHandicaps($('#ah'))});save();draw()}
 function delK(i){if(confirm('Retirer '+K[i].n+' ?')){K.splice(i,1);save();draw()}}
-async function delL(i){if(!confirm('Supprimer ce cours ?'))return;const lesson=L[i];
- try{if(lesson.course_id)await api('/courses/'+encodeURIComponent(lesson.course_id),{method:'DELETE'});
- const pos=L.indexOf(lesson);if(pos>=0)L.splice(pos,1);save();draw()}catch(e){toast(e.message)}}
+let courseEditId=null;
+function closeCourse(){const dialog=$('#course-dialog');if(dialog)dialog.close()}
+function openCourse(i){const l=L[i];if(!l)return;courseEditId=l.id;const dialog=document.createElement('dialog');dialog.id='course-dialog';dialog.className='course-dialog';dialog.setAttribute('aria-labelledby','course-dialog-title');
+ dialog.innerHTML=`<div class="dialog-head"><h2 id="course-dialog-title">${esc(l.em)} ${esc(l.ti)}</h2><button class="gh" type="button" onclick="closeCourse()" aria-label="Fermer le cours" autofocus>✕</button></div><p><span class="badge">${t(SUB[l.m])}</span> <span id="course-review" class="st ${l.ok?'ok':'no'}">${l.ok?'✔ Relu':t('Non relu')}</span></p><form id="course-edit" onsubmit="event.preventDefault();saveCourse(false)"><label>Titre du cours<input name="title" required maxlength="200" value="${esc(l.ti)}"></label><label>Résumé<textarea name="summary" required>${esc(l.r)}</textarea></label>${l.sl.map((s,j)=>`<section class="c"><h3>${t('Partie')} ${j+1}</h3><div class="scene">${esc(s.e)}</div><label>${t('Texte')}<textarea name="text-${j}" required dir="${l.l=='ar'?'rtl':'ltr'}">${esc(s.t)}</textarea></label><label>${t('Description de l’image')}<textarea name="description-${j}" dir="${l.l=='ar'?'rtl':'ltr'}">${esc(s.d)}</textarea></label></section>`).join('')}<p id="course-edit-status" role="status" aria-live="polite"></p><div class="actions"><button type="submit">Enregistrer les modifications</button><button type="button" class="mi" onclick="saveCourse(true)">Valider ce cours ✅</button><button type="button" class="pk" id="course-delete" onclick="deleteCourse()">Supprimer ce cours</button><button type="button" class="gh" onclick="closeCourse()">Fermer</button></div></form>`;
+ dialog.addEventListener('close',()=>{dialog.remove();courseEditId=null},{once:true});document.body.appendChild(dialog);dialog.showModal()}
+function saveCourse(validate){const l=L.find(l=>l.id===courseEditId),form=$('#course-edit');if(!l||!form||!form.reportValidity())return;
+ const title=form.elements.namedItem('title').value.trim(),summary=form.elements.namedItem('summary').value.trim();const slides=l.sl.map((s,j)=>({...s,t:form.elements.namedItem('text-'+j).value.trim(),d:form.elements.namedItem('description-'+j).value.trim()}));
+ if(!title||!summary||slides.some(s=>!s.t)){$('#course-edit-status').textContent='Renseigne le titre, le résumé et le texte de chaque partie.';return}
+ const changed=title!==l.ti||summary!==l.r||JSON.stringify(slides)!==JSON.stringify(l.sl);l.ti=title;l.r=summary;l.sl=slides;if(validate)l.ok=1;else if(changed)l.ok=0;save();draw();
+ $('#course-dialog-title').textContent=l.em+' '+l.ti;const badge=$('#course-review');badge.className='st '+(l.ok?'ok':'no');badge.textContent=l.ok?'✔ Relu':t('Non relu');$('#course-edit-status').textContent=validate?'Cours enregistré et validé.':'Modifications enregistrées.'}
+async function deleteCourse(){
+ const lesson=L.find(l=>l.id===courseEditId);
+ if(!lesson||!confirm('Supprimer le cours « '+lesson.ti+' » ?'))return;
+ const button=$('#course-delete');button.disabled=true;
+ try{
+  if(lesson.course_id)await api('/courses/'+encodeURIComponent(lesson.course_id),{method:'DELETE'});
+  const i=L.indexOf(lesson);if(i>=0)L.splice(i,1);save();
+  if(courseEditId===lesson.id)closeCourse();draw();toast('Cours supprimé.');
+ }catch(e){toast(e.message)}finally{button.disabled=false}
+}
 async function doImp(f){if(!f)return;const e=f.name.split('.').pop().toLowerCase();S.err='';
  if(!['pdf','docx','pptx'].includes(e)){S.err='Format non pris en charge (PDF, DOCX ou PPTX).';draw();return}if(f.size>20e6){S.err='Fichier trop volumineux (20 Mo max).';draw();return}
  const m=$('#im').value,fd=new FormData();fd.append('file',f);fd.append('language',m=='ar'?'ar':'fr');S.imp=1;draw();
@@ -192,7 +266,7 @@ async function doImp(f){if(!f)return;const e=f.name.split('.').pop().toLowerCase
 function listH(){const q=nz(S.q);return L.filter(l=>(S.f=='all'||l.m==S.f)&&nz(l.ti).includes(q)).map(l=>`<button class="lc" style="border-radius:24px" onclick="go('read',${l.id})"><span style="font-size:3em">${l.em}</span><b dir="${l.l=='ar'?'rtl':'ltr'}">${esc(l.ti)}</b><span><span class="badge">${SI[l.m]} ${t(SUB[l.m])}</span> <span class="st ${l.ok?'ok':'no'}">${l.ok?'✔':t('Non relu')}</span></span></button>`).join('')||`<p>${t('Aucun cours trouvé')}</p>`}
 
 /* ---------- Pages ---------- */
-function readP(){const l=cur(),a=H()!='deaf',d=l.l=='ar'?'rtl':'ltr',i=L.indexOf(l);
+function readP(){const l=cur(),a=true,d=l.l=='ar'?'rtl':'ltr',i=L.indexOf(l);
  return `<div class="wrap"><div class="row"><button class="gh" onclick="nextL(-1)">⬅ ${t('Cours précédent')}</button><span class="sp" style="text-align:center">${i+1} / ${L.length}</span><button class="gh" onclick="nextL(1)">${t('Cours suivant')} ➡</button></div>
 <h1 dir="${d}">${l.em} ${esc(l.ti)}</h1><div class="c"><span class="lab">📌 ${t('Résumé')}</span><br><span dir="${d}">${esc(l.r)}</span></div>
 ${a?`<div class="c"><div class="row"><button class="mi" onclick="readText()">▶ ${t('Lire le texte')}</button><button class="su" onclick="pause()">⏸ ${t('Pause')}</button><button class="pk" onclick="stopUser()">⏹ ${t('Arrêter')}</button><b id="ps"></b></div><div class="row"><button class="or" onclick="readDesc()">🖼️ ${t('Lire les descriptions')}</button><button class="gh mic" onclick="listen(!S.mic)">🎤 ${t('Parler')}</button><label>🔉 <input id="vr" type="range" min=".2" max="1" step=".05" value="${S.vol}" oninput="setVol(+this.value)" aria-label="Volume"></label></div></div>`:''}
@@ -200,24 +274,25 @@ ${l.sl.map((s,j)=>`<div class="c sl"><div><div class="scene">${s.e}</div>${a?`<b
 function pages(){const p=S.pg;
  if(p=='wel')return `<div class="wrap" style="text-align:center"><div class="cat">😺</div><h1>Nour Classe</h1><div class="g" style="max-width:520px;margin:auto"><button class="big or" onclick="go('kl')"><i>🧒</i>${t('Je suis un enfant')}</button><button class="big mi" onclick="go('pin')"><i>👩‍🏫</i>${t('Parent ou enseignant')}</button></div></div>`;
  if(p=='kl')return `<div class="wrap" style="max-width:480px"><div class="c"><h2>${t('Je suis un enfant')}</h2><div class="row"><input id="kn" class="sp" placeholder="${t('Prénom')}" autocomplete="off"></div><div class="row"><input id="ki" class="sp" placeholder="${t('Identifiant')}" inputmode="numeric" onkeydown="if(event.key=='Enter')kidLogin()"></div><button class="or" onclick="kidLogin()">${t('Entrer')}</button></div></div>`;
- if(p=='pin')return `<div class="wrap" style="text-align:center"><h2>Code adulte</h2><h1>${'•'.repeat(S.pn.length)||'—'}</h1><div class="pin">${[1,2,3,4,5,6,7,8,9,'⌫',0,'✔'].map(k=>`<button class="${k=='✔'?'mi':'gh'}" onclick="pinK('${k}')">${k}</button>`).join('')}</div><p><small>Démo : 1234</small></p></div>`;
+ if(p=='pin')return `<div class="wrap" style="text-align:center"><h2>Code adulte</h2><h1>${'•'.repeat(S.pn.length)||'—'}</h1><div class="pin">${[1,2,3,4,5,6,7,8,9,'⌫',0,'✔'].map(k=>`<button class="${k=='✔'?'mi':'gh'}" onclick="pinK('${k}')">${k}</button>`).join('')}</div><p><button class="gh" onclick="S.pn='';go('recover')">Code oublié ?</button></p></div>`;
+ if(p=='recover')return `<div class="wrap" style="max-width:480px"><div class="c"><h1>Code oublié ?</h1><p>Saisis l'adresse email adulte enregistrée pour recevoir le code d'accès.</p><form onsubmit="recoverCode(event)"><label for="recovery-email">Adresse email</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required style="width:100%;margin:12px 0"><button type="submit" class="mi">Recevoir le code par email</button></form><p id="recovery-status" role="status" aria-live="polite"></p></div></div>`;
  if(p=='home')return `<div class="wrap"><div class="c"><div class="cat">😺</div><h1>Bonjour ${esc(S.kid.n)} !</h1></div><div class="g">${['fr','ar','ma'].map(m=>`<button class="big" style="background:${CC[m]}" onclick="S.f='${m}';go('lib')"><i>${SI[m]}</i>${t(SUB[m])}<small>${L.filter(l=>l.m==m).length}</small></button>`).join('')}<button class="big pk" onclick="go('chat')"><i>💬</i>Minou</button></div></div>`;
  if(p=='lib')return `<div class="wrap"><h1>${t('Mes cours')}</h1><input id="q" style="width:100%" placeholder="${t('Chercher un cours…')}" value="${esc(S.q)}" oninput="S.q=this.value;$('#lst').innerHTML=listH()"><div class="row">${['all','fr','ar','ma'].map(m=>`<button class="${S.f==m?'on':'gh'}" onclick="S.f='${m}';draw()">${m=='all'?t('Tout'):SI[m]+' '+t(SUB[m])}</button>`).join('')}</div><div id="lst" class="g">${listH()}</div></div>`;
  if(p=='read')return readP();
- if(p=='chat')return `<div class="wrap"><div class="row"><span style="font-size:2.6em">😺</span><h1 class="sp">Minou</h1></div><div id="cb" class="c cb"></div><div class="row"><input id="ci" class="sp" placeholder="${t('Écris à Minou…')}" onkeydown="if(event.key=='Enter'){send(this.value);this.value=''}"><button onclick="const i=$('#ci');send(i.value);i.value=''">${t('Envoyer')}</button><button class="pk" onclick="stopChat()" aria-label="Arr?ter la r?ponse de Minou">? ${S.ar?'?????':'Arr?ter'}</button>${H()!='deaf'?'<button class="gh mic" onclick="listen(!S.mic)" aria-label="Micro">🎤</button>':''}</div></div>`;
+ if(p=='chat')return `<div class="wrap"><div class="row"><span style="font-size:2.6em">😺</span><h1 class="sp">Minou</h1></div><div id="cb" class="c cb minou-chat"></div><div class="row"><input id="ci" class="sp" placeholder="${t('Écris à Minou…')}" onkeydown="if(event.key=='Enter'){send(this.value);this.value=''}"><button onclick="const i=$('#ci');send(i.value);i.value=''">${t('Envoyer')}</button>${stopMinouButton()}<button class="gh mic" onclick="listen(!S.mic)" aria-label="Micro">🎤</button></div></div>`;
  if(p=='set')return `<div class="wrap"><h1>${t('Réglages')}</h1><div class="c"><label class="row">Aa <input type="range" min="1" max="1.6" step=".2" value="${S.fs}" class="sp" oninput="S.fs=+this.value;document.documentElement.style.setProperty('--fs',S.fs)"></label><label class="row">↔ <input type="range" min="0" max="3" step="1" value="${S.ls}" class="sp" oninput="S.ls=+this.value;document.documentElement.style.setProperty('--ls',S.ls)"></label><label class="row"><input type="checkbox" ${S.hc?'checked':''} onchange="S.hc=this.checked;draw()"> Contraste élevé</label><label class="row"><input type="checkbox" ${S.day?'checked':''} onchange="S.day=this.checked;save();draw()"> ☀️ Mode jour (fond blanc)</label></div></div>`;
  if(p=='dash')return `<div class="wrap"><h1>${t('Tableau de bord')}</h1><div class="g"><div class="c"><h1>${L.length}</h1>cours</div><div class="c"><h1>${L.filter(x=>!x.ok).length}</h1>à valider</div><div class="c"><h1>${K.length}</h1>élèves</div></div><div class="g"><button class="big or" onclick="go('imp')"><i>📤</i>${t('Importer')}</button><button class="big mi" onclick="go('val')"><i>✅</i>${t('Cours')}</button><button class="big" onclick="go('kids')"><i>🧒</i>${t('Enfants')}</button><button class="big pk" onclick="go('set')"><i>⚙️</i>${t('Réglages')}</button></div></div>`;
  if(p=='imp')return `<div class="wrap"><h1>${t('Importer')}</h1><div class="c" style="text-align:center"><p>PDF · Word (.docx) · PowerPoint (.pptx)</p><label>Matière <select id="im">${['fr','ar','ma'].map(m=>`<option value="${m}">${t(SUB[m])}</option>`).join('')}</select></label><br><br><input type="file" id="fi" hidden accept=".pdf,.docx,.pptx" onchange="doImp(this.files[0])"><button class="or" onclick="$('#fi').click()">📄 Choisir un fichier</button></div>${S.imp==1?'<div class="c">⏳ Adaptation du cours en cours…</div>':''}${S.imp==2?`<div class="c">✨ Cours adapté et ajouté. <button class="mi" onclick="S.imp=0;go('val')">${t('Cours')}</button></div>`:''}${S.err?`<div class="c" style="border-color:var(--pk)">⚠️ ${esc(S.err)}</div>`:''}</div>`;
- if(p=='val')return `<div class="wrap"><h1>${t('Cours')}</h1>${L.map((l,i)=>`<div class="c"><div class="row"><b class="sp">${l.em} ${esc(l.ti)} <span class="badge">${t(SUB[l.m])}</span></b><span class="st ${l.ok?'ok':'no'}">${l.ok?'✔ Relu':t('Non relu')}</span></div>${l.sl.map((s,j)=>`<label>${t('Texte')} ${j+1}<textarea onchange="L[${i}].sl[${j}].t=this.value;save()">${esc(s.t)}</textarea></label><label>${t('Description de l’image')}<textarea onchange="L[${i}].sl[${j}].d=this.value;save()">${esc(s.d)}</textarea></label>`).join('')}<div class="row"><button class="mi" onclick="L[${i}].ok=1;save();toast('Validé ✅');draw()">Valider ✅</button><button class="gh" onclick="delL(${i})" aria-label="Supprimer">🗑️</button></div></div>`).join('')}</div>`;
- if(p=='kids')return `<div class="wrap"><h1>${t('Enfants')}</h1><div class="c"><h3>➕ ${t('Ajouter')}</h3><div class="row"><input id="an" class="sp" placeholder="${t('Prénom')}"><input id="ai" value="${nid()}" style="width:110px" aria-label="${t('Identifiant')}"><select id="ah">${opts('dys')}</select><button class="mi" onclick="addK()">${t('Ajouter')}</button></div></div>${K.map((k,i)=>`<div class="c row"><b class="sp">${esc(k.n)} · ID ${esc(k.id)}</b><select onchange="K[${i}].h=this.value;save()">${opts(k.h)}</select><button class="pk" onclick="delK(${i})">${t('Retirer')}</button></div>`).join('')}</div>`;
+ if(p=='val')return `<div class="wrap"><h1>${t('Cours')}</h1><p>Sélectionne un cours pour le consulter, le modifier, le valider ou le supprimer.</p><div class="g">${L.map((l,i)=>`<button class="lc" style="border-radius:24px" onclick="openCourse(${i})" aria-haspopup="dialog"><span style="font-size:2.5em">${esc(l.em)}</span><b>${esc(l.ti)}</b><span class="badge">${t(SUB[l.m])}</span><span class="st ${l.ok?'ok':'no'}">${l.ok?'✔ Relu':t('Non relu')}</span><small>Ouvrir le cours</small></button>`).join('')||'<p>Aucun cours pour le moment. Importe un cours pour commencer.</p>'}</div></div>`;
+ if(p=='kids')return `<div class="wrap"><h1>${t('Enfants')}</h1><div class="c"><h3>➕ ${t('Ajouter')}</h3><div class="row"><input id="an" class="sp" placeholder="${t('Prénom')}"><input id="ai" value="${nid()}" style="width:110px" aria-label="${t('Identifiant')}"><div id="ah">${handicapFields({h:[]})}</div><button class="mi" onclick="addK()">${t('Ajouter')}</button></div></div>${K.map((k,i)=>`<div class="c row"><b class="sp">${esc(k.n)} · ID ${esc(k.id)}</b>${handicapFields(k,i)}<button class="pk" onclick="delK(${i})">${t('Retirer')}</button></div>`).join('')}</div>`;
  return ''}
 const NB=(p,i,l)=>`<button class="${S.pg==p?'on':''}" onclick="go('${p}')"><div style="font-size:1.6em">${i}</div>${t(l)}</button>`;
 function nav(){if(S.role=='kid')return `<nav class="nav">${NB('home','🏠','Accueil')}${NB('lib','📚','Mes cours')}${NB('chat','😺','Minou')}${NB('set','⚙️','Réglages')}</nav>`;if(S.role=='ad')return `<nav class="nav">${NB('dash','📊','Tableau')}${NB('imp','📤','Importer')}${NB('val','✅','Cours')}${NB('kids','🧒','Enfants')}${NB('set','⚙️','Réglages')}</nav>`;return ''}
-const bar=()=>`<header class="tb">${S.pg!='wel'?`<button class="gh" onclick="back()">← ${t('Retour')}</button>`:''}<span class="sp"></span>${S.kid?`<span class="badge">${esc(S.kid.n)}</span>`:''}<button class="gh" onclick="S.ar=!S.ar;draw()">${S.ar?'FR':'العربية'}</button></header>`;
-function draw(){const r=document.documentElement;r.dir=S.ar?'rtl':'ltr';r.style.setProperty('--fs',S.fs);r.style.setProperty('--ls',S.ls);S.hc?r.setAttribute('data-hc',''):r.removeAttribute('data-hc');S.day?r.setAttribute('data-day',''):r.removeAttribute('data-day');document.body.className=(S.kid?S.kid.h:'')+(S.role=='kid'&&S.pg!='chat'?' dk':'');$('#app').innerHTML=bar()+pages()+nav();
- const di=$('#di');if(di){di.placeholder=t('Écris à Minou…');$('#dsend').textContent=t('Envoyer');$('#dstop').textContent=S.ar?'? ?????':'? Arr?ter';$('#dm').style.display=H()=='deaf'?'none':''}
- dockX();chatR();mi();stat()}
-$('#dock').innerHTML=`<div class="row" style="margin:0 0 6px"><b class="sp">😺 Minou <small id="ds"></small></b><button class="gh tg" onclick="S.dx=!S.dx;dockX()" aria-label="Agrandir ou réduire">▲▼</button><button class="gh" onclick="go('chat')" aria-label="Ouvrir Minou en grand">⤢</button></div><div class="cb dcb" aria-live="polite"></div><div class="row" style="margin:6px 0 0"><input id="di" class="sp" onkeydown="if(event.key=='Enter')sendFrom('di')"><button id="dsend" onclick="sendFrom('di')"></button><button class="pk" id="dstop" onclick="stopChat()" aria-label="Arr?ter la r?ponse de Minou">? Arr?ter</button><button class="gh mic" id="dm" onclick="listen(!S.mic)" aria-label="Micro">🎤</button></div>`;
+const bar=()=>`<header class="tb"><span class="brand" aria-label="Nour Classe"><span class="brand-icon" aria-hidden="true">N</span><span class="brand-text">Nour Classe</span></span>${S.pg!='wel'?`<button class="gh" onclick="back()">← ${t('Retour')}</button>`:''}<span class="sp"></span>${S.kid?`<span class="badge">${esc(S.kid.n)}</span>`:''}${S.pg!='wel'?`<button class="gh" onclick="quit()" aria-label="${S.ar?'الخروج إلى الصفحة الرئيسية':'Quitter et revenir à la page principale'}">${S.ar?'خروج':'Quitter'}</button>`:''}<button class="gh" onclick="S.ar=!S.ar;draw()">${S.ar?'FR':'العربية'}</button></header>`;
+function draw(){document.body.dataset.page=S.pg;const r=document.documentElement;r.dir=S.ar?'rtl':'ltr';r.style.setProperty('--fs',S.fs);r.style.setProperty('--ls',S.ls);S.hc?r.setAttribute('data-hc',''):r.removeAttribute('data-hc');S.day?r.setAttribute('data-day',''):r.removeAttribute('data-day');document.body.className=H().join(' ')+(S.role=='kid'&&S.pg!='chat'?' dk':'');$('#app').innerHTML=bar()+pages()+nav();
+ const di=$('#di');if(di){di.placeholder=t('Écris à Minou…');$('#dsend').textContent=t('Envoyer');$('#dm').style.display=''}
+ const stopButton=$('#minou-stop');if(stopButton)stopButton.innerHTML=stopMinouButton();dockX();chatR();mi();stat()}
+$('#dock').innerHTML=`<div class="row" style="margin:0 0 6px"><b class="sp">😺 Minou <small id="ds"></small></b><button class="gh tg" onclick="S.dx=!S.dx;dockX()" aria-label="Agrandir ou réduire">▲▼</button><button class="gh" onclick="go('chat')" aria-label="Ouvrir Minou en grand">⤢</button></div><div class="cb dcb" aria-live="polite"></div><div class="row" style="margin:6px 0 0"><input id="di" class="sp" onkeydown="if(event.key=='Enter')sendFrom('di')"><button id="dsend" onclick="sendFrom('di')"></button><span id="minou-stop">${stopMinouButton()}</span><button class="gh mic" id="dm" onclick="listen(!S.mic)" aria-label="Micro">🎤</button></div>`;
 document.addEventListener('keydown',e=>{if(S.pg!='pin'||e.ctrlKey||e.metaKey||e.altKey)return;if(/^\d$/.test(e.key))pinK(e.key);else if(e.key=='Backspace')pinK('⌫');else if(e.key=='Enter')pinK('✔')});
 draw();
 </script></body></html>
