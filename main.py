@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from extraction import EXTRACTORS, SIGNATURES
 import json
 import logging
@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse
 
 from services import get_audio, get_llm
 from errors import InvalidServiceResponseError, RateLimitedError
-from schemas import all_allowed_actions, intent_for_action
+from schemas import ChatTurn, all_allowed_actions, intent_for_action
 
 MAX_UPLOAD_MB = 20
 STORAGE = Path("storage")
@@ -30,6 +30,11 @@ STORAGE.mkdir(exist_ok=True)
 DB_PATH = "courses.db"
 
 app = FastAPI(title="Assistant IA - Accessibilité des cours")
+
+@app.get("/", include_in_schema=False)
+def frontend():
+    return FileResponse(Path(__file__).resolve().parent / "index.html")
+
 
 # ---------- Format d'erreur unique pour toute l'API ----------
 # Toutes les erreurs ont la même forme :
@@ -132,10 +137,11 @@ class AdaptRequest(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=1000)
     mode: Literal["course", "general"]
     language: Literal["fr", "ar"]
     course_id: Optional[str] = None
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
 
 class SynthesizeRequest(BaseModel):
@@ -348,7 +354,7 @@ def chat(body: ChatRequest):
             )
         result = call_service(get_llm, "answer_course", body.question, row["text"], body.language)
     else:
-        result = call_service(get_llm, "answer_general", body.question, body.language, [])
+        result = call_service(get_llm, "answer_general", body.question, body.language, [turn.model_dump() for turn in body.history])
 
     # On vérifie ce que l'IA a renvoyé avant de le transmettre à l'appli
     answer = result.get("answer") if isinstance(result, dict) else None

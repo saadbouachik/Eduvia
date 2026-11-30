@@ -1,71 +1,71 @@
-# Nour Classe - application d'apprentissage accessible (maternelle)
+# Backend - Assistant IA pour l'accessibilité des cours
 
-Interface web (enfants / parents-enseignants) avec :
-- cours lisibles, resume, description ECRITE (sourds) et ORALE (aveugles) des images ;
-- commandes vocales en francais / arabe / darija (micro du navigateur, Chrome ou Edge) ;
-- Minou, assistant IA (Claude) qui repond a toutes les questions ;
-- import de cours PDF / DOCX / PPTX adaptes automatiquement ;
-- voix arabe serveur (gTTS) si l'appareil n'a pas de voix arabe.
+API FastAPI : import de documents (PDF, Word, PowerPoint), bibliothèque de cours,
+adaptation, chat, voix et commandes.
 
-## Lancer
-```bash
-python -m venv venv
-source venv/bin/activate        # Windows : venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env            # puis colle ta cle ANTHROPIC_API_KEY dans .env
-python app.py
-```
-Ouvre http://localhost:5000 dans **Chrome ou Edge** et autorise le micro.
+## Lancer le serveur en local
 
-### Brancher l'IA à l'interface
+    python -m venv .venv
+    .venv\Scripts\activate
+    pip install -r requirements.txt
+    uvicorn main:app --reload
 
-L'interface appelle `/api/chat` sur le serveur **Flask `app.py`**. Ouvre-la depuis
-`http://localhost:5000`, après avoir lancé `python app.py` ; un serveur HTML seul
-ou le serveur API `main.py` ne fournit pas ces routes.
+Documentation interactive : http://localhost:8000/docs
 
-Dans le `.env` situé à côté de `app.py`, renseigne `ANTHROPIC_API_KEY` pour Claude.
-Tu peux aussi réutiliser `LLM_API_KEY` (ou `OPENROUTER_API_KEY`), `LLM_MODEL` et
-`LLM_BASE_URL` pour une API compatible OpenAI. Si les deux sont configurées,
-Anthropic est prioritaire. La même configuration sert au chat et à l'import IA.
-Redémarre `app.py` après chaque changement de `.env`. La clé reste côté serveur.
-Minou indique maintenant si la clé est absente, invalide, si le quota est atteint
-ou si le modèle est introuvable.
+## Fichiers
 
-## Structure
-### Récupération du code adulte
+- main.py : les endpoints de l'API
+- extraction.py : lecture des PDF, Word et PowerPoint
+- services.py : services IA et audio (simulés tant que USE_MOCKS = True)
 
-Sous le clavier adulte, **Code oublié ?** ouvre un formulaire email. Dans `.env`,
-renseigne `ADULT_RECOVERY_EMAIL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`,
-`SMTP_USERNAME` et `SMTP_PASSWORD` (mot de passe d'application si requis).
-Utilise `SMTP_SSL=true` avec le port 465, sinon STARTTLS avec le port 587.
-Redémarre `python app.py` après configuration.
+## Brancher les vrais modules
 
-Le code est défini par `ADULT_CODE` (4 chiffres, `1234` par défaut) et vérifié
-par le serveur. Il est envoyé uniquement à l'adresse adulte configurée, avec
-un délai minimum de 60 secondes entre les tentatives d'envoi par processus serveur.
-Sans configuration email, le formulaire indique que la récupération est indisponible.
-L'accès adulte reste un accès de démonstration : les données et l'interface sont
-gérées dans le navigateur ; ce code ne constitue pas une authentification complète.
+## Configuration (.env)
 
-```
-nour_classe_app/
-|-- app.py              serveur Flask (chat IA, voix, import de cours)
-|-- requirements.txt
-|-- .env.example
-`-- index.html          toute l'interface (HTML/CSS/JS)
-```
-## Notes
-- Sans cle API : Minou repond avec quelques reponses simples et l'import decoupe le texte sans l'adapter.
-- La voix serveur (gTTS) et l'IA demandent une connexion Internet.
-- Code adulte de demonstration : 1234. Aucune donnee n'est stockee (tout est en memoire).
-- La commande vocale darija depend de la reconnaissance du navigateur : elle n'est pas parfaite.
+Copier .env.example vers .env (ce fichier n'est jamais envoyé sur GitHub).
 
-## Utilisation
-- **Adulte** : code 1234 -> Tableau de bord -> Importer / Cours / Enfants. Dans *Enfants*, ajoute ou retire un eleve (prenom, identifiant, handicap).
-- **Enfant** : prenom + identifiant donnes par l'adulte (eleves de demo : Yassine 101 dyslexie, Salma 102 aveugle, Adam 103 sourd).
-- Les eleves et cours sont gardes dans le navigateur (localStorage).
+- USE_MOCK_LLM=true : réponses IA simulées ; false : module llm_service.py (clé LLM_API_KEY requise)
+- USE_MOCK_AUDIO=true : bip simulé ; false : audio_service.py (edge-tts, internet requis)
+- Après toute modification de .env, relancer le serveur.
+## Interface web
 
-## Minou toujours present (v3)
-- Pendant les cours, Minou reste ouvert a cote (panneau a droite sur grand ecran, volet en bas sur telephone). Le bouton ⤢ l'ouvre en grand.
-- Eleve aveugle : micro toujours actif. Toute question (pas une commande) va a Minou, la lecture du cours se met en pause, Minou repond a voix haute, puis le cours reprend la ou il s'etait arrete.
-- Eleve sourd : il tape ses questions a tout moment dans le panneau, reponses ecrites uniquement.
+Lancer `python app.py` (ou `uvicorn main:app --reload`), puis ouvrir
+http://localhost:8000 dans le navigateur. Le frontend `index.html` est servi
+par FastAPI : ne pas ouvrir directement le fichier HTML.
+
+L'interface appelle `/courses` puis `/courses/{id}/adapt` pour importer un
+cours, `/chat` pour les questions et `/voice/synthesize` pour la voix lorsque
+le navigateur ne dispose pas de la langue choisie. Les cours importés gardent
+leur identifiant backend ; leur suppression dans l'interface supprime aussi
+le document backend. Les modifications pédagogiques et profils enfants restent
+dans le stockage local du navigateur. Le chat utilise le contexte du cours
+importé lorsque son lecteur est ouvert.
+
+Les modes simulés du backend restent disponibles pour les essais sans clé API.
+
+## Activer le service LLM depuis le front-end
+
+Dans `.env`, renseigner `USE_MOCK_LLM=false`, `LLM_BASE_URL`,
+`LLM_API_KEY` et `LLM_MODEL` (identifiant du modele chez le fournisseur).
+Le fichier `.env.example` donne les variables attendues.
+`USE_MOCK_LLM` est prioritaire sur l ancien interrupteur `USE_MOCKS`.
+La cle reste sur le serveur et ne doit jamais etre ajoutee au HTML.
+
+Lancer `.venv\Scripts\python.exe app.py`, puis ouvrir http://localhost:8000.
+Le chat transmet les 20 derniers messages au backend ; le module LLM utilise
+les 6 derniers pour construire son contexte. Dans un cours importe ouvert,
+les questions utilisent le texte de ce cours.
+
+## Navigation avec Minou
+
+Les commandes du chat ouvrent les pages et les cours du navigateur :
+? Ouvre le cours Les couleurs ?, ? Ouvre le cours sur les animaux ?,
+? Ouvre mes cours ?, ? Va aux reglages ?, ? Retour a l accueil ?,
+? Cours suivant ?, ? Cours precedent ?, ? Retour ?.
+En cas de plusieurs correspondances, saisir le titre exact propose par Minou.
+Les questions ordinaires continuent a etre envoyees au LLM.
+Les commandes vocales d ouverture utilisent le meme mecanisme.
+
+## Version Flask
+
+La version Flask est disponible dans [flask_app](flask_app/README.md).

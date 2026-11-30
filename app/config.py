@@ -2,6 +2,10 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 
 def _bool(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
@@ -24,6 +28,8 @@ class Settings:
 
     @property
     def use_mocks(self) -> bool:
+        if os.getenv("USE_MOCK_LLM", "").strip():
+            return _bool("USE_MOCK_LLM", True)
         # USE_MOCKS explicite : on le respecte (utile pour Ollama, qui n'a pas de clé).
         explicit = os.getenv("USE_MOCKS")
         if explicit is not None and explicit.strip() != "":

@@ -10,6 +10,7 @@ import io
 import logging
 import math
 import os
+from pathlib import Path
 import struct
 import wave
 
@@ -18,7 +19,8 @@ from dotenv import load_dotenv
 from errors import InvalidServiceResponseError, RateLimitedError, ServiceUnavailableError
 from schemas import intent_for_action
 
-load_dotenv()  # lit .env (clés secrètes et interrupteurs)
+ENV_PATH = Path(__file__).resolve().parent / ".env"
+load_dotenv(ENV_PATH)
 
 USE_MOCK_LLM = os.getenv("USE_MOCK_LLM", "true").lower() == "true"
 USE_MOCK_AUDIO = os.getenv("USE_MOCK_AUDIO", "true").lower() == "true"
@@ -189,7 +191,11 @@ class RealAudio:
 
 
 def get_llm():
-    return MockLLM() if USE_MOCK_LLM else RealLLM()
+    # Relire les paramètres locaux : uvicorn ne surveille pas les fichiers .env.
+    # Le module LLM lit les mêmes variables via settings à chaque appel.
+    load_dotenv(ENV_PATH, override=True)
+    from app.config import settings
+    return MockLLM() if settings.use_mocks else RealLLM()
 
 
 def get_audio():
