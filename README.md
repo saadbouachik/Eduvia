@@ -20,5 +20,48 @@ Documentation interactive : http://localhost:8000/docs
 
 ## Brancher les vrais modules
 
-Placer llm_service.py (IA) et audio_service.py (audio) à côté de main.py,
-puis mettre USE_MOCKS = False dans services.py.
+## Configuration (.env)
+
+Copier .env.example vers .env (ce fichier n'est jamais envoyé sur GitHub).
+
+- USE_MOCK_LLM=true : réponses IA simulées ; false : module llm_service.py (clé LLM_API_KEY requise)
+- USE_MOCK_AUDIO=true : bip simulé ; false : audio_service.py (edge-tts, internet requis)
+- Après toute modification de .env, relancer le serveur.
+## Interface web
+
+Lancer `python app.py` (ou `uvicorn main:app --reload`), puis ouvrir
+http://localhost:8000 dans le navigateur. Le frontend `index.html` est servi
+par FastAPI : ne pas ouvrir directement le fichier HTML.
+
+L'interface appelle `/courses` puis `/courses/{id}/adapt` pour importer un
+cours, `/chat` pour les questions et `/voice/synthesize` pour la voix lorsque
+le navigateur ne dispose pas de la langue choisie. Les cours importés gardent
+leur identifiant backend ; leur suppression dans l'interface supprime aussi
+le document backend. Les modifications pédagogiques et profils enfants restent
+dans le stockage local du navigateur. Le chat utilise le contexte du cours
+importé lorsque son lecteur est ouvert.
+
+Les modes simulés du backend restent disponibles pour les essais sans clé API.
+
+## Activer le service LLM depuis le front-end
+
+Dans `.env`, renseigner `USE_MOCK_LLM=false`, `LLM_BASE_URL`,
+`LLM_API_KEY` et `LLM_MODEL` (identifiant du modele chez le fournisseur).
+Le fichier `.env.example` donne les variables attendues.
+`USE_MOCK_LLM` est prioritaire sur l ancien interrupteur `USE_MOCKS`.
+La cle reste sur le serveur et ne doit jamais etre ajoutee au HTML.
+
+Lancer `.venv\Scripts\python.exe app.py`, puis ouvrir http://localhost:8000.
+Le chat transmet les 20 derniers messages au backend ; le module LLM utilise
+les 6 derniers pour construire son contexte. Dans un cours importe ouvert,
+les questions utilisent le texte de ce cours.
+
+## Navigation avec Minou
+
+Les commandes du chat ouvrent les pages et les cours du navigateur :
+? Ouvre le cours Les couleurs ?, ? Ouvre le cours sur les animaux ?,
+? Ouvre mes cours ?, ? Va aux reglages ?, ? Retour a l accueil ?,
+? Cours suivant ?, ? Cours precedent ?, ? Retour ?.
+En cas de plusieurs correspondances, saisir le titre exact propose par Minou.
+Les questions ordinaires continuent a etre envoyees au LLM.
+Les commandes vocales d ouverture utilisent le meme mecanisme.
