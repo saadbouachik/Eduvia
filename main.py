@@ -1,3 +1,4 @@
+import hashlib
 import io
 import os
 import secrets
@@ -108,7 +109,7 @@ def db():
 
 
 def init_db():
-    """Crée la table des cours si elle n'existe pas encore."""
+    """Crée les tables nécessaires au démarrage."""
     with db() as conn:
         conn.execute(
             """
@@ -120,6 +121,15 @@ def init_db():
                 text TEXT,
                 page_count INTEGER,
                 created_at TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS adult_access (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                salt BLOB NOT NULL,
+                code_hash BLOB NOT NULL
             )
             """
         )
@@ -166,54 +176,101 @@ class AdultLoginRequest(BaseModel):
     code: str = Field(pattern=r"^[0-9]{4}$")
 
 
+class AdultCodeChangeRequest(BaseModel):
+    current_code: str = Field(pattern=r"^[0-9]{4}$")
+    new_code: str = Field(pattern=r"^[0-9]{4}$")
+
+
 class AdultRecoveryRequest(BaseModel):
     email: str = Field(max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
-def adult_code() -> str:
+class AdultRecoveryVerifyRequest(BaseModel):
+    recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+def hash_adult_code(code: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(code.encode("ascii"), salt=salt, n=2**14, r=8, p=1)
+
+
+def verify_adult_code(conn: sqlite3.Connection, candidate: str) -> bool:
+    saved = conn.execute("SELECT salt, code_hash FROM adult_access WHERE id = 1").fetchone()
+    if saved is not None:
+        return secrets.compare_digest(hash_adult_code(candidate, saved["salt"]), saved["code_hash"])
     code = os.getenv("ADULT_CODE", "")
     if not re.fullmatch(r"[0-9]{4}", code):
         raise HTTPException(503, "Le code adulte doit être configuré par le responsable.")
-    return code
+    return secrets.compare_digest(candidate, code)
 
 
 recovery_lock = Lock()
 recovery_last_attempt = None
+recovery_challenge = None
 
 
 @app.post("/api/adult/login")
 def adult_login(data: AdultLoginRequest):
-    if not secrets.compare_digest(data.code, adult_code()):
-        raise HTTPException(401, "Code incorrect.")
+    with db() as conn:
+        if not verify_adult_code(conn, data.code):
+            raise HTTPException(401, "Code incorrect.")
+    return {"ok": True}
+
+
+@app.post("/api/adult/change-code")
+def change_adult_code(data: AdultCodeChangeRequest):
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not verify_adult_code(conn, data.current_code):
+            raise HTTPException(401, "Le code actuel est incorrect.")
+        if data.new_code == data.current_code:
+            raise HTTPException(422, "Choisis un code différent du code actuel.")
+        salt = secrets.token_bytes(16)
+        conn.execute(
+            """
+            INSERT INTO adult_access (id, salt, code_hash) VALUES (1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET salt = excluded.salt, code_hash = excluded.code_hash
+            """,
+            (salt, hash_adult_code(data.new_code, salt)),
+        )
     return {"ok": True}
 
 
 @app.post("/api/adult/recover")
 def recover_adult_code(data: AdultRecoveryRequest):
-    global recovery_last_attempt
-    code = adult_code()
+    global recovery_last_attempt, recovery_challenge
     recipient = os.getenv("ADULT_RECOVERY_EMAIL", "").strip()
     host = os.getenv("SMTP_HOST", "").strip()
-    sender = os.getenv("SMTP_FROM", "").strip()
-    if not all((recipient, host, sender)):
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    sender = os.getenv("SMTP_FROM", "").strip() or username
+    if host.casefold() == "smtp.gmail.com":
+        # Google affiche le mot de passe d'application par groupes de quatre.
+        password = "".join(password.split())
+        if not username or len(password) != 16:
+            raise HTTPException(503, "Configure le compte Gmail et son mot de passe d’application Google à 16 caractères.")
+    if not all((recipient, host, sender)) or (username and not password):
         raise HTTPException(503, "La récupération par e-mail doit être configurée par le responsable.")
 
-    response = {"message": "Si cette adresse est enregistrée, elle recevra un e-mail contenant le code."}
+    recovery_id = secrets.token_hex(16)
+    response = {"recovery_id": recovery_id}
     if data.email.casefold() != recipient.casefold():
         return response
 
     with recovery_lock:
         now = time.monotonic()
         if recovery_last_attempt is not None and now - recovery_last_attempt < 60:
-            return response
+            raise HTTPException(429, "Attends une minute avant de demander un nouveau code.")
         recovery_last_attempt = now
 
+    code = f"{secrets.randbelow(1_000_000):06d}"
     try:
         mail = EmailMessage()
         mail["Subject"] = "Nour Classe — récupération du code adulte"
         mail["From"] = sender
         mail["To"] = recipient
-        mail.set_content(f"Bonjour,\n\nVotre code adulte Nour Classe est : {code}\n")
+        mail.set_content(f"Bonjour,\n\nVotre code de récupération Nour Classe est : {code}\n"
+                         "Ce code est valable 10 minutes et peut être utilisé une seule fois.\n")
         port = int(os.getenv("SMTP_PORT", "587"))
         context = ssl.create_default_context()
         use_ssl = os.getenv("SMTP_SSL", "false").strip().lower() == "true"
@@ -224,14 +281,32 @@ def recover_adult_code(data: AdultRecoveryRequest):
         with client as smtp:
             if not use_ssl:
                 smtp.starttls(context=context)
-            username = os.getenv("SMTP_USERNAME", "")
             if username:
-                smtp.login(username, os.getenv("SMTP_PASSWORD", ""))
+                smtp.login(username, password)
             smtp.send_message(mail)
-    except (OSError, smtplib.SMTPException, ValueError):
-        logging.error("Échec de l'envoi de l'e-mail de récupération adulte.")
+    except (OSError, smtplib.SMTPException, ValueError) as error:
+        logging.error("Échec de l'envoi de l'e-mail de récupération adulte (%s).", type(error).__name__)
         raise HTTPException(503, "Envoi impossible pour le moment. Réessaie plus tard.")
+    with recovery_lock:
+        if recovery_last_attempt == now:
+            recovery_challenge = (recovery_id, code, time.monotonic() + 600, 5)
     return response
+
+
+@app.post("/api/adult/recover/verify")
+def verify_adult_recovery(data: AdultRecoveryVerifyRequest):
+    global recovery_challenge
+    with recovery_lock:
+        if recovery_challenge is not None:
+            recovery_id, code, expires, attempts = recovery_challenge
+            if time.monotonic() >= expires:
+                recovery_challenge = None
+            elif secrets.compare_digest(data.recovery_id, recovery_id):
+                if secrets.compare_digest(data.code, code):
+                    recovery_challenge = None
+                    return {"ok": True}
+                recovery_challenge = (recovery_id, code, expires, attempts - 1) if attempts > 1 else None
+    raise HTTPException(401, "Code de récupération incorrect ou expiré.")
 
 
 # ---------- Les endpoints ----------
@@ -451,7 +526,7 @@ def chat(body: ChatRequest):
 
 @app.post("/voice/transcribe")
 def transcribe(audio: UploadFile = File(...), language: str = Form("fr")):
-    if language not in ("fr", "ar"):
+    if language not in ("fr", "ar", "auto"):
         raise HTTPException(status_code=400, detail="Langue non prise en charge.")
     max_bytes = MAX_AUDIO_MB * 1024 * 1024
     data = audio.file.read(max_bytes + 1)
@@ -461,7 +536,7 @@ def transcribe(audio: UploadFile = File(...), language: str = Form("fr")):
         raise HTTPException(status_code=413, detail="Fichier audio trop volumineux.")
 
     # L'audio n'est PAS sauvegardé : il est transcrit puis oublié
-    text = call_service(get_audio, "transcribe", data, language)
+    text = call_service(get_audio, "transcribe", data, language, audio.filename or "audio.webm")
     return {"transcript": text, "status": "ok" if text else "empty"}
 
 

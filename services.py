@@ -117,7 +117,7 @@ class MockAudio:
     def synthesize(self, text, language, speed=1.0):
         return _beep_wav(), "audio/wav"  # un bip, pour pouvoir tester la lecture
 
-    def transcribe(self, audio_bytes, language):
+    def transcribe(self, audio_bytes, language, filename="audio.webm"):
         return "ouvre la bibliothèque"
 
     def match_command(self, text):
@@ -180,8 +180,11 @@ class RealAudio:
             logging.error("Erreur de synthèse vocale : %s", error)
             raise ServiceUnavailableError(str(error))
 
-    def transcribe(self, audio_bytes, language):
-        text, status = self.module.transcribe(audio_bytes, language)
+    def transcribe(self, audio_bytes, language, filename="audio.webm"):
+        try:
+            text, status = self.module.transcribe(audio_bytes, language, filename)
+        except self.module.AudioError as error:
+            raise ServiceUnavailableError(str(error)) from error
         if status == "unavailable":
             raise ServiceUnavailableError("Aucun moteur de transcription n'est configuré.")
         return text

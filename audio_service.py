@@ -2,8 +2,7 @@
 
 - synthesize(text, language) -> (bytes, mime). Utilise edge-tts si installé et si
   USE_MOCKS=false ; sinon génère un WAV de silence (utile pour tester Flutter).
-- transcribe(audio, language) -> (texte, statut). STT à brancher (voir TODO) ;
-  en attendant, retourne le statut "unavailable".
+- transcribe(audio, language) -> (texte, statut), via une API de transcription.
 - match_command(text) : règles déterministes à faible latence (fr, ar, darija).
 """
 from __future__ import annotations
@@ -13,6 +12,9 @@ import io
 import re
 import wave
 from typing import Optional
+from urllib.parse import urlsplit
+
+import httpx
 
 from app.config import settings
 
@@ -71,18 +73,40 @@ def synthesize(text: str, language: str = "fr", speed: float = 1.0) -> tuple[byt
 
 
 # ------------------------------------------------------------------- STT
-def transcribe(audio: bytes, language: str = "fr") -> tuple[str, str]:
-    """Retourne (transcription, statut).
-
-    Statuts : "ok", "empty" (silence), "unavailable" (aucun moteur STT configuré).
-    TODO équipe audio : brancher un moteur (faster-whisper, API cloud...) et mesurer le taux
-    d'erreur en français, arabe et darija. Vérifier conditions d'utilisation et coûts.
-    """
+def transcribe(audio: bytes, language: str = "fr", filename: str = "audio.webm") -> tuple[str, str]:
+    """Retourne (transcription, statut) pour un enregistrement audio."""
     if not audio:
         return "", "empty"
     if settings.use_mocks:
         return "ouvre la bibliothèque" if language == "fr" else "افتح المكتبة", "ok"
-    return "", "unavailable"
+    base_url = settings.stt_base_url
+    groq_url = "https://api.groq.com/openai/v1"
+    key = settings.stt_api_key
+    if not key and base_url == groq_url and urlsplit(settings.llm_base_url).hostname == "api.groq.com":
+        key = settings.llm_api_key
+    model = settings.stt_model or ("whisper-large-v3" if base_url == groq_url else "")
+    if settings.stt_provider != "api" or not model or (base_url == groq_url and not key):
+        return "", "unavailable"
+    form = {"model": model}
+    if language != "auto":
+        form["language"] = language
+    try:
+        response = httpx.post(
+            f"{base_url}/audio/transcriptions",
+            headers={"Authorization": f"Bearer {key}"} if key else {},
+            data=form,
+            files={"file": (filename, audio)},
+            timeout=45,
+        )
+        response.raise_for_status()
+        data = response.json()
+        text = data.get("text") if isinstance(data, dict) else None
+        if not isinstance(text, str):
+            raise ValueError("Invalid transcription response")
+    except (httpx.HTTPError, ValueError) as error:
+        raise AudioError("Le service de transcription est momentanément indisponible.") from error
+    text = text.strip()
+    return text, "ok" if text else "empty"
 
 
 # -------------------------------------------------- commandes déterministes

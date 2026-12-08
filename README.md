@@ -48,12 +48,27 @@ Les modes simulés du backend restent disponibles pour les essais sans clé API.
 Dans `.env`, renseigner `ADULT_CODE` avec le code à quatre chiffres choisi
 par le responsable. Le serveur vérifie le code saisi dans l'interface.
 
-Pour activer « Code oublié ? », renseigner `ADULT_RECOVERY_EMAIL`,
-`SMTP_HOST` et `SMTP_FROM`. Utiliser le port 587 avec STARTTLS, ou le
-port 465 avec `SMTP_SSL=true`. Si le serveur SMTP demande une
-authentification, renseigner `SMTP_USERNAME` et `SMTP_PASSWORD`.
-Relancer FastAPI après la configuration. Le code est envoyé uniquement
-à l'adresse enregistrée dans `ADULT_RECOVERY_EMAIL`.
+Pour activer « Code oublié ? » avec Gmail, activer la validation en deux
+étapes sur le compte expéditeur, puis créer un
+[mot de passe d'application Google](https://myaccount.google.com/apppasswords).
+Ajouter les valeurs suivantes au fichier `.env` existant.
+
+```dotenv
+ADULT_RECOVERY_EMAIL=responsable@example.com
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SSL=false
+SMTP_USERNAME=expediteur@gmail.com
+SMTP_PASSWORD=mot_de_passe_application_google
+```
+
+L'adresse `SMTP_USERNAME` est utilisée comme expéditeur par défaut.
+`SMTP_FROM` permet de configurer une autre adresse autorisée par le compte.
+Le port 587 utilise STARTTLS. Pour utiliser TLS dès la connexion, configurer
+le port 465 et `SMTP_SSL=true`. Relancer FastAPI, puis saisir l'adresse
+`ADULT_RECOVERY_EMAIL` dans « Code oublié ? ». L’application ouvre une
+fenêtre pour saisir le code à six chiffres envoyé à cette adresse.
+Ce code expire après dix minutes, cinq essais incorrects ou une validation.
 
 ## Activer le service LLM depuis le front-end
 

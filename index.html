@@ -126,13 +126,61 @@ function nextL(d){let i=L.findIndex(l=>l.id==S.cur);i=(i+d+L.length)%L.length;S.
 function openSub(x){const m=/math/.test(x)?'ma':/arabe/.test(x)?'ar':'fr',l=L.find(z=>z.m==m);if(!l){say('Aucun cours trouvé.');return}S.cur=l.id;if(S.pg!='read')go('read');else{stop();draw()}if(autoVoice())say(l.ti,lg(l))}
 
 /* ---------- Commandes vocales (micro toujours actif pour l'élève aveugle) ---------- */
-let REC=null;
+let REC=null, recording=null;
+function stopRecording(submit){
+ const capture=recording;if(!capture)return;
+ capture.submit=submit;
+ if(capture.timer)clearTimeout(capture.timer);
+ if(capture.recorder?.state==='recording'){capture.recorder.stop();return}
+ if(!capture.recorder){recording=null;S.mic=0;mi()}
+}
+async function recordVoice(){
+ if(recording||S.mic){stopRecording(true);if(REC)listen(0);return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){listen(1);return}
+ const capture={submit:false,role:S.role,kid:S.kid,token:S.tok};recording=capture;S.mic=1;mi();
+ let stream;
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(recording!==capture){stream.getTracks().forEach(track=>track.stop());return}
+  const recorder=new MediaRecorder(stream), chunks=[];capture.recorder=recorder;
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onerror=()=>{capture.submit=false;toast('Enregistrement impossible. Vérifie ton micro.')};
+  recorder.onstop=async()=>{
+   clearTimeout(capture.timer);
+   stream.getTracks().forEach(track=>track.stop());
+   if(recording!==capture)return;
+   S.mic=0;mi();
+   const blob=new Blob(chunks,{type:recorder.mimeType});
+   try{
+    if(!capture.submit)return;
+    if(!blob.size){toast('Aucun son enregistré.');return}
+    const extension=blob.type.includes('mp4')?'mp4':blob.type.includes('ogg')?'ogg':'webm';
+    const data=new FormData();data.append('audio',blob,'micro.'+extension);data.append('language','auto');
+    toast('Transcription en cours…');
+    const response=await fetch('/voice/transcribe',{method:'POST',body:data});
+    if(!response.ok)throw new Error('Transcription indisponible. Réessaie dans un instant.');
+    const {transcript}=await response.json();
+    if(!capture.submit||capture.role!==S.role||capture.kid!==S.kid||capture.token!==S.tok)return;
+    if(!transcript){toast('Aucune parole reconnue. Réessaie.');return}
+    if(S.role==='kid')onVoice(transcript);else send(transcript,1);
+   }catch(error){if(capture.submit)toast(error.message)}
+   finally{if(recording===capture)recording=null}
+  };
+  recorder.start();capture.timer=setTimeout(()=>stopRecording(true),30000);
+  toast('Micro actif. Appuie de nouveau pour transcrire.');
+ }catch(error){
+  stream?.getTracks().forEach(track=>track.stop());
+  if(recording!==capture)return;
+  recording=null;S.mic=0;mi();toast('Micro indisponible. Vérifie les autorisations et le périphérique audio.');
+ }
+}
 function mi(){document.querySelectorAll('.mic').forEach(b=>{b.classList.toggle('on',!!S.mic);b.setAttribute('aria-pressed',String(!!S.mic));b.setAttribute('aria-label',S.mic?'Désactiver le micro':'Activer le micro');b.title=S.mic?'Désactiver le micro':'Activer le micro'});const d=$('#ds');if(d)d.textContent=S.mic?'🎤':''}
-function listen(on){if(!on){S.mic=0;try{REC&&REC.stop()}catch(e){}REC=null;mi();return}
- const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){toast('Micro non pris en charge : utilise Chrome ou Edge.');return}if(REC)return;
- const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=false;REC=r;S.mic=1;
- r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onVoice(e.results[i][0].transcript)};
- r.onerror=e=>{if(e.error=='not-allowed'||e.error=='service-not-allowed'){S.mic=0;REC=null;toast('Micro bloqué : autorise-le dans le navigateur.');mi()}};
+function listen(on){if(!on){stopRecording(false);S.mic=0;try{REC&&REC.stop()}catch(e){}REC=null;mi();return}
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){toast('Micro non pris en charge : utilise Chrome ou Edge.');return}if(REC||recording)return;
+ const r=new R();r.lang=S.ar?'ar-MA':'fr-FR';r.continuous=true;r.interimResults=false;REC=r;S.mic=1;
+ r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(REC===r&&e.results[i].isFinal){const text=e.results[i][0].transcript;if(S.role==='kid')onVoice(text);else send(text,1)}};
+ r.onerror=e=>{if(REC!==r||['no-speech','aborted'].includes(e.error))return;
+ listen(0);toast(e.error==='not-allowed'?'Micro bloqué : autorise-le dans le navigateur.':'Reconnaissance en continu indisponible. Appuie sur le micro pour enregistrer.');};
  r.onend=()=>{if(S.mic&&REC===r){try{r.start()}catch(e){}}else mi()};try{r.start()}catch(e){}mi()}
 const QW=/^(c est quoi|qu est ce|quel|quelle|pourquoi|comment|combien|qui |ou |quand|est ce|explique|dis moi|raconte|peux tu|tu peux|que |quoi)/;
 function echo(x){if(!(P.on||Date.now()-P.t<2500))return false;const w=x.split(' '),s=new Set(nz(P.txt).split(' '));return w.length>=2&&w.filter(a=>s.has(a)).length/w.length>=.8}
@@ -144,14 +192,14 @@ function onVoice(raw){if(S.role!='kid')return;raw=raw.replace(/^\s*(hey |dis |oh
  const m=C.find(c=>c[0].test(x));if(m){toast('« '+raw.trim()+' »');m[1]()}else if(x.split(' ').length>=2)send(raw,1);else if(autoVoice())say("Je n'ai pas compris.")}
 
 /* ---------- Assistant Minou ---------- */
-function chatCommandCandidate(raw){return /\b(ouvre|ouvrir|affiche|afficher|montre|montrer|va|aller|accede|emmene|retourne|retour)\b|افتح|وريني|حل ليا|بغيت/.test(nz(raw))}
+const OPENING_COMMAND=/\b(ouvre|ouvrir|affiche|afficher|montre|montrer|va|aller|accede|emmene|retourne|retour)\b|افتح|وريني|حل ليا|بغيت|(?:^| )حل (?:ال)?درس(?: |$)/;
+function chatCommandCandidate(raw){return OPENING_COMMAND.test(nz(raw))}
 // Commandes partagées par le chat écrit et le microphone. Les cours restent
 // dans le navigateur : leurs identifiants locaux ne sont pas ceux du backend.
 function chatCommand(raw){
  if(!S.role)return null;
  const x=nz(raw.replace(/^\s*minou[\s,:]+/i,''));
- const opening=/\b(ouvre|ouvrir|affiche|afficher|montre|montrer|va|aller|accede|emmene|retourne|retour)\b|افتح|وريني|حل ليا|بغيت/;
- const wantsOpen=opening.test(x)||L.some(l=>nz(l.ti)==x);
+ const wantsOpen=OPENING_COMMAND.test(x)||L.some(l=>nz(l.ti)==x);
  const msg=(fr,ar)=>S.ar?ar:fr;
  if((/\b(ne|pas|sans)\b/.test(x)||/لا تفتح|ما تحل/.test(x))&&wantsOpen)return null;
  const openLesson=l=>{go('read',l.id);return msg('J’ouvre le cours « '+l.ti+' ».','سأفتح درس « '+l.ti+' ».')};
@@ -218,12 +266,55 @@ async function pinK(k){
  }else if(S.pn.length<4)S.pn+=k;
  draw();
 }
+async function changeAdultCode(event){
+ event.preventDefault();
+ const form=event.currentTarget,fields=form.elements,button=form.querySelector('button[type="submit"]'),status=form.querySelector('[role="status"]');
+ if(fields.new_code.value!==fields.confirm_code.value){status.textContent='Les deux nouveaux codes doivent être identiques.';fields.confirm_code.focus();return}
+ button.disabled=true;status.textContent='Enregistrement…';
+ try{
+  await postJSON('/api/adult/change-code',{current_code:fields.current_code.value,new_code:fields.new_code.value});
+  form.reset();status.textContent='Code adulte modifié.';
+ }catch(e){status.textContent=e.message||'Modification impossible.'}
+ finally{button.disabled=false}
+}
+function adultCodeSettings(){
+ if(S.role!=='ad')return '';
+ return `<details class="c"><summary>Modifier le code adulte</summary>
+ <form onsubmit="changeAdultCode(event)">
+  <label class="row" for="adult-current-code">Code actuel <input id="adult-current-code" name="current_code" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4" required></label>
+  <label class="row" for="adult-new-code">Nouveau code à 4 chiffres <input id="adult-new-code" name="new_code" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4" required></label>
+  <label class="row" for="adult-confirm-code">Confirmer le nouveau code <input id="adult-confirm-code" name="confirm_code" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4" required></label>
+  <button type="submit" class="mi">Enregistrer</button><p role="status"></p>
+ </form></details>`;
+}
 async function recoverCode(event){
  event.preventDefault();
  const form=event.currentTarget,button=form.querySelector('button'),status=form.nextElementSibling;
  button.disabled=true;status.textContent='Envoi en cours…';
- try{const result=await postJSON('/api/adult/recover',{email:form.elements.email.value.trim()});status.textContent=result.message}
+ try{
+  const result=await postJSON('/api/adult/recover',{email:form.elements.email.value.trim()});
+  if(!form.isConnected)return;
+  status.textContent='';
+  const dialog=$('#recovery-dialog'), verification=dialog.querySelector('form');
+  verification.reset();
+  verification.dataset.recoveryId=result.recovery_id;
+  $('#recovery-verify-status').textContent='';
+  dialog.showModal();
+  verification.elements.code.focus();
+ }
  catch(e){status.textContent=e.message||'Envoi impossible. Réessaie plus tard.'}
+ finally{button.disabled=false}
+}
+async function verifyRecoveryCode(event){
+ event.preventDefault();
+ const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),status=$('#recovery-verify-status');
+ button.disabled=true;status.textContent='Vérification en cours…';
+ try{
+  await postJSON('/api/adult/recover/verify',{recovery_id:form.dataset.recoveryId,code:form.elements.code.value.trim()});
+  if(!form.isConnected)return;
+  form.closest('dialog').close();
+  S.pn='';S.role='ad';S.h=[];S.pg='dash';draw();
+ }catch(e){status.textContent=e.message||'Vérification impossible.'}
  finally{button.disabled=false}
 }
 function handicapFields(k,i){const selected=handicaps(k);return `<fieldset class="handicaps"><legend>Handicaps (plusieurs choix possibles)</legend>${Object.entries(HL).map(([h,label])=>`<label><input type="checkbox" name="handicap" value="${h}" ${selected.includes(h)?'checked':''} ${i==null?'':`onchange="updateHandicaps(${i},this.closest('fieldset'))"`}> ${label}</label>`).join('')}</fieldset>`}
@@ -269,18 +360,24 @@ function listH(){const q=nz(S.q);return L.filter(l=>(S.f=='all'||l.m==S.f)&&nz(l
 function readP(){const l=cur(),a=true,d=l.l=='ar'?'rtl':'ltr',i=L.indexOf(l);
  return `<div class="wrap"><div class="row"><button class="gh" onclick="nextL(-1)">⬅ ${t('Cours précédent')}</button><span class="sp" style="text-align:center">${i+1} / ${L.length}</span><button class="gh" onclick="nextL(1)">${t('Cours suivant')} ➡</button></div>
 <h1 dir="${d}">${l.em} ${esc(l.ti)}</h1><div class="c"><span class="lab">📌 ${t('Résumé')}</span><br><span dir="${d}">${esc(l.r)}</span></div>
-${a?`<div class="c"><div class="row"><button class="mi" onclick="readText()">▶ ${t('Lire le texte')}</button><button class="su" onclick="pause()">⏸ ${t('Pause')}</button><button class="pk" onclick="stopUser()">⏹ ${t('Arrêter')}</button><b id="ps"></b></div><div class="row"><button class="or" onclick="readDesc()">🖼️ ${t('Lire les descriptions')}</button><button class="gh mic" onclick="listen(!S.mic)">🎤 ${t('Parler')}</button><label>🔉 <input id="vr" type="range" min=".2" max="1" step=".05" value="${S.vol}" oninput="setVol(+this.value)" aria-label="Volume"></label></div></div>`:''}
+${a?`<div class="c"><div class="row"><button class="mi" onclick="readText()">▶ ${t('Lire le texte')}</button><button class="su" onclick="pause()">⏸ ${t('Pause')}</button><button class="pk" onclick="stopUser()">⏹ ${t('Arrêter')}</button><b id="ps"></b></div><div class="row"><button class="or" onclick="readDesc()">🖼️ ${t('Lire les descriptions')}</button><button class="gh mic" onclick="recordVoice()">🎤 ${t('Parler')}</button><label>🔉 <input id="vr" type="range" min=".2" max="1" step=".05" value="${S.vol}" oninput="setVol(+this.value)" aria-label="Volume"></label></div></div>`:''}
 ${l.sl.map((s,j)=>`<div class="c sl"><div><div class="scene">${s.e}</div>${a?`<button class="or" style="width:100%" onclick="sayD(${j})">🔊 ${t('Écouter la description')}</button>`:''}</div><div><h3>${t('Partie')} ${j+1}</h3><div class="lab">📝 ${t('Texte')}</div><p class="txt" dir="${d}">${esc(s.t)}</p><div class="desc"><span class="lab">🖼️ ${t('Description de l’image')}</span><br><span dir="${d}">${esc(s.d)}</span> ${l.ok?'':`<span class="badge">${t('Non relu')}</span>`}</div></div></div>`).join('')}</div>`}
 function pages(){const p=S.pg;
  if(p=='wel')return `<div class="wrap" style="text-align:center"><div class="cat">😺</div><h1>Nour Classe</h1><div class="g" style="max-width:520px;margin:auto"><button class="big or" onclick="go('kl')"><i>🧒</i>${t('Je suis un enfant')}</button><button class="big mi" onclick="go('pin')"><i>👩‍🏫</i>${t('Parent ou enseignant')}</button></div></div>`;
  if(p=='kl')return `<div class="wrap" style="max-width:480px"><div class="c"><h2>${t('Je suis un enfant')}</h2><div class="row"><input id="kn" class="sp" placeholder="${t('Prénom')}" autocomplete="off"></div><div class="row"><input id="ki" class="sp" placeholder="${t('Identifiant')}" inputmode="numeric" onkeydown="if(event.key=='Enter')kidLogin()"></div><button class="or" onclick="kidLogin()">${t('Entrer')}</button></div></div>`;
  if(p=='pin')return `<div class="wrap" style="text-align:center"><h2>Code adulte</h2><h1>${'•'.repeat(S.pn.length)||'—'}</h1><div class="pin">${[1,2,3,4,5,6,7,8,9,'⌫',0,'✔'].map(k=>`<button class="${k=='✔'?'mi':'gh'}" onclick="pinK('${k}')">${k}</button>`).join('')}</div><p><button class="gh" onclick="S.pn='';go('recover')">Code oublié ?</button></p></div>`;
- if(p=='recover')return `<div class="wrap" style="max-width:480px"><div class="c"><h1>Code oublié ?</h1><p>Saisis l'adresse email adulte enregistrée pour recevoir le code d'accès.</p><form onsubmit="recoverCode(event)"><label for="recovery-email">Adresse email</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required style="width:100%;margin:12px 0"><button type="submit" class="mi">Recevoir le code par email</button></form><p id="recovery-status" role="status" aria-live="polite"></p></div></div>`;
+ if(p=='recover')return `<div class="wrap" style="max-width:480px"><div class="c"><h1>Code oublié ?</h1><p>Saisis l’adresse e-mail enregistrée pour recevoir un code de récupération.</p><form onsubmit="recoverCode(event)"><label for="recovery-email">Adresse e-mail</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required style="width:100%;margin:12px 0"><button type="submit" class="mi">Recevoir le code par e-mail</button></form><p id="recovery-status" role="status"></p>
+ <dialog id="recovery-dialog" aria-labelledby="recovery-title" class="c" style="max-width:min(420px,calc(100% - 2rem))">
+  <h2 id="recovery-title">Vérifier le code de récupération</h2><p>Si l’adresse est enregistrée, tu recevras un code valable 10 minutes.</p>
+  <form onsubmit="verifyRecoveryCode(event)"><label for="recovery-code">Code à 6 chiffres</label><input id="recovery-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required style="width:100%;margin:12px 0">
+  <div class="row"><button type="submit" class="mi">Valider</button><button type="button" class="gh" onclick="this.closest('dialog').close()">Annuler</button></div></form>
+  <p id="recovery-verify-status" role="status"></p>
+ </dialog></div></div>`;
  if(p=='home')return `<div class="wrap"><div class="c"><div class="cat">😺</div><h1>Bonjour ${esc(S.kid.n)} !</h1></div><div class="g">${['fr','ar','ma'].map(m=>`<button class="big" style="background:${CC[m]}" onclick="S.f='${m}';go('lib')"><i>${SI[m]}</i>${t(SUB[m])}<small>${L.filter(l=>l.m==m).length}</small></button>`).join('')}<button class="big pk" onclick="go('chat')"><i>💬</i>Minou</button></div></div>`;
  if(p=='lib')return `<div class="wrap"><h1>${t('Mes cours')}</h1><input id="q" style="width:100%" placeholder="${t('Chercher un cours…')}" value="${esc(S.q)}" oninput="S.q=this.value;$('#lst').innerHTML=listH()"><div class="row">${['all','fr','ar','ma'].map(m=>`<button class="${S.f==m?'on':'gh'}" onclick="S.f='${m}';draw()">${m=='all'?t('Tout'):SI[m]+' '+t(SUB[m])}</button>`).join('')}</div><div id="lst" class="g">${listH()}</div></div>`;
  if(p=='read')return readP();
- if(p=='chat')return `<div class="wrap"><div class="row"><span style="font-size:2.6em">😺</span><h1 class="sp">Minou</h1></div><div id="cb" class="c cb minou-chat"></div><div class="row"><input id="ci" class="sp" placeholder="${t('Écris à Minou…')}" onkeydown="if(event.key=='Enter'){send(this.value);this.value=''}"><button onclick="const i=$('#ci');send(i.value);i.value=''">${t('Envoyer')}</button>${stopMinouButton()}<button class="gh mic" onclick="listen(!S.mic)" aria-label="Micro">🎤</button></div></div>`;
- if(p=='set')return `<div class="wrap"><h1>${t('Réglages')}</h1><div class="c"><label class="row">Aa <input type="range" min="1" max="1.6" step=".2" value="${S.fs}" class="sp" oninput="S.fs=+this.value;document.documentElement.style.setProperty('--fs',S.fs)"></label><label class="row">↔ <input type="range" min="0" max="3" step="1" value="${S.ls}" class="sp" oninput="S.ls=+this.value;document.documentElement.style.setProperty('--ls',S.ls)"></label><label class="row"><input type="checkbox" ${S.hc?'checked':''} onchange="S.hc=this.checked;draw()"> Contraste élevé</label><label class="row"><input type="checkbox" ${S.day?'checked':''} onchange="S.day=this.checked;save();draw()"> ☀️ Mode jour (fond blanc)</label></div></div>`;
+ if(p=='chat')return `<div class="wrap"><div class="row"><span style="font-size:2.6em">😺</span><h1 class="sp">Minou</h1></div><div id="cb" class="c cb minou-chat"></div><div class="row"><input id="ci" class="sp" placeholder="${t('Écris à Minou…')}" onkeydown="if(event.key=='Enter'){send(this.value);this.value=''}"><button onclick="const i=$('#ci');send(i.value);i.value=''">${t('Envoyer')}</button>${stopMinouButton()}<button class="gh mic" onclick="recordVoice()" aria-label="Micro">🎤</button></div></div>`;
+ if(p=='set')return `<div class="wrap"><h1>${t('Réglages')}</h1><div class="c"><label class="row">Aa <input type="range" min="1" max="1.6" step=".2" value="${S.fs}" class="sp" oninput="S.fs=+this.value;document.documentElement.style.setProperty('--fs',S.fs)"></label><label class="row">↔ <input type="range" min="0" max="3" step="1" value="${S.ls}" class="sp" oninput="S.ls=+this.value;document.documentElement.style.setProperty('--ls',S.ls)"></label><label class="row"><input type="checkbox" ${S.hc?'checked':''} onchange="S.hc=this.checked;draw()"> Contraste élevé</label><label class="row"><input type="checkbox" ${S.day?'checked':''} onchange="S.day=this.checked;save();draw()"> ☀️ Mode jour (fond blanc)</label></div>${adultCodeSettings()}</div>`;
  if(p=='dash')return `<div class="wrap"><h1>${t('Tableau de bord')}</h1><div class="g"><div class="c"><h1>${L.length}</h1>cours</div><div class="c"><h1>${L.filter(x=>!x.ok).length}</h1>à valider</div><div class="c"><h1>${K.length}</h1>élèves</div></div><div class="g"><button class="big or" onclick="go('imp')"><i>📤</i>${t('Importer')}</button><button class="big mi" onclick="go('val')"><i>✅</i>${t('Cours')}</button><button class="big" onclick="go('kids')"><i>🧒</i>${t('Enfants')}</button><button class="big pk" onclick="go('set')"><i>⚙️</i>${t('Réglages')}</button></div></div>`;
  if(p=='imp')return `<div class="wrap"><h1>${t('Importer')}</h1><div class="c" style="text-align:center"><p>PDF · Word (.docx) · PowerPoint (.pptx)</p><label>Matière <select id="im">${['fr','ar','ma'].map(m=>`<option value="${m}">${t(SUB[m])}</option>`).join('')}</select></label><br><br><input type="file" id="fi" hidden accept=".pdf,.docx,.pptx" onchange="doImp(this.files[0])"><button class="or" onclick="$('#fi').click()">📄 Choisir un fichier</button></div>${S.imp==1?'<div class="c">⏳ Adaptation du cours en cours…</div>':''}${S.imp==2?`<div class="c">✨ Cours adapté et ajouté. <button class="mi" onclick="S.imp=0;go('val')">${t('Cours')}</button></div>`:''}${S.err?`<div class="c" style="border-color:var(--pk)">⚠️ ${esc(S.err)}</div>`:''}</div>`;
  if(p=='val')return `<div class="wrap"><h1>${t('Cours')}</h1><p>Sélectionne un cours pour le consulter, le modifier, le valider ou le supprimer.</p><div class="g">${L.map((l,i)=>`<button class="lc" style="border-radius:24px" onclick="openCourse(${i})" aria-haspopup="dialog"><span style="font-size:2.5em">${esc(l.em)}</span><b>${esc(l.ti)}</b><span class="badge">${t(SUB[l.m])}</span><span class="st ${l.ok?'ok':'no'}">${l.ok?'✔ Relu':t('Non relu')}</span><small>Ouvrir le cours</small></button>`).join('')||'<p>Aucun cours pour le moment. Importe un cours pour commencer.</p>'}</div></div>`;
@@ -292,7 +389,7 @@ const bar=()=>`<header class="tb"><span class="brand" aria-label="Nour Classe"><
 function draw(){document.body.dataset.page=S.pg;const r=document.documentElement;r.dir=S.ar?'rtl':'ltr';r.style.setProperty('--fs',S.fs);r.style.setProperty('--ls',S.ls);S.hc?r.setAttribute('data-hc',''):r.removeAttribute('data-hc');S.day?r.setAttribute('data-day',''):r.removeAttribute('data-day');document.body.className=H().join(' ')+(S.role=='kid'&&S.pg!='chat'?' dk':'');$('#app').innerHTML=bar()+pages()+nav();
  const di=$('#di');if(di){di.placeholder=t('Écris à Minou…');$('#dsend').textContent=t('Envoyer');$('#dm').style.display=''}
  const stopButton=$('#minou-stop');if(stopButton)stopButton.innerHTML=stopMinouButton();dockX();chatR();mi();stat()}
-$('#dock').innerHTML=`<div class="row" style="margin:0 0 6px"><b class="sp">😺 Minou <small id="ds"></small></b><button class="gh tg" onclick="S.dx=!S.dx;dockX()" aria-label="Agrandir ou réduire">▲▼</button><button class="gh" onclick="go('chat')" aria-label="Ouvrir Minou en grand">⤢</button></div><div class="cb dcb" aria-live="polite"></div><div class="row" style="margin:6px 0 0"><input id="di" class="sp" onkeydown="if(event.key=='Enter')sendFrom('di')"><button id="dsend" onclick="sendFrom('di')"></button><span id="minou-stop">${stopMinouButton()}</span><button class="gh mic" id="dm" onclick="listen(!S.mic)" aria-label="Micro">🎤</button></div>`;
+$('#dock').innerHTML=`<div class="row" style="margin:0 0 6px"><b class="sp">😺 Minou <small id="ds"></small></b><button class="gh tg" onclick="S.dx=!S.dx;dockX()" aria-label="Agrandir ou réduire">▲▼</button><button class="gh" onclick="go('chat')" aria-label="Ouvrir Minou en grand">⤢</button></div><div class="cb dcb" aria-live="polite"></div><div class="row" style="margin:6px 0 0"><input id="di" class="sp" onkeydown="if(event.key=='Enter')sendFrom('di')"><button id="dsend" onclick="sendFrom('di')"></button><span id="minou-stop">${stopMinouButton()}</span><button class="gh mic" id="dm" onclick="recordVoice()" aria-label="Micro">🎤</button></div>`;
 document.addEventListener('keydown',e=>{if(S.pg!='pin'||e.ctrlKey||e.metaKey||e.altKey)return;if(/^\d$/.test(e.key))pinK(e.key);else if(e.key=='Backspace')pinK('⌫');else if(e.key=='Enter')pinK('✔')});
 draw();
 </script></body></html>
