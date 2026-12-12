@@ -25,7 +25,7 @@ Documentation interactive : http://localhost:8000/docs
 Copier .env.example vers .env (ce fichier n'est jamais envoyé sur GitHub).
 
 - USE_MOCK_LLM=true : réponses IA simulées ; false : module llm_service.py (clé LLM_API_KEY requise)
-- USE_MOCK_AUDIO=true : bip simulé ; false : audio_service.py (edge-tts, internet requis)
+- USE_MOCK_AUDIO=true : bip simulé, sans transcription vocale ; false : audio_service.py (voix/transcription réelles, fournisseur STT requis)
 - Après toute modification de .env, relancer le serveur.
 ## Interface web
 
@@ -92,6 +92,14 @@ Les commandes du chat ouvrent les pages et les cours du navigateur :
 En cas de plusieurs correspondances, saisir le titre exact propose par Minou.
 Les questions ordinaires continuent a etre envoyees au LLM.
 Les commandes vocales d ouverture utilisent le meme mecanisme.
+
+Le micro s'active automatiquement lorsque l'élève se connecte avec le profil
+Dyslexie ou Aveugle / malvoyant. Le navigateur demande l'autorisation du micro
+si elle n'a pas encore été accordée. L'enregistrement et la transcription
+démarrent sans cliquer sur le bouton du micro, par séquences de 15 secondes.
+Les séquences silencieuses ne sont pas envoyées au service de transcription.
+Si la reconnaissance vocale du navigateur est utilisée en remplacement, elle
+reprend automatiquement après une interruption temporaire.
 
 ## Version Flask
 

@@ -78,7 +78,7 @@ def transcribe(audio: bytes, language: str = "fr", filename: str = "audio.webm")
     if not audio:
         return "", "empty"
     if settings.use_mocks:
-        return "ouvre la bibliothèque" if language == "fr" else "افتح المكتبة", "ok"
+        return "", "empty"
     base_url = settings.stt_base_url
     groq_url = "https://api.groq.com/openai/v1"
     key = settings.stt_api_key

@@ -67,5 +67,5 @@ nour_classe_app/
 
 ## Minou toujours present (v3)
 - Pendant les cours, Minou reste ouvert a cote (panneau a droite sur grand ecran, volet en bas sur telephone). Le bouton ⤢ l'ouvre en grand.
-- Eleve aveugle : micro toujours actif. Toute question (pas une commande) va a Minou, la lecture du cours se met en pause, Minou repond a voix haute, puis le cours reprend la ou il s'etait arrete.
+- Eleve dyslexique ou aveugle / malvoyant : le micro s'active automatiquement a la connexion (apres autorisation du navigateur) et l'ecoute reprend apres une interruption temporaire. Toute question (pas une commande) va a Minou, la lecture du cours se met en pause, Minou repond a voix haute, puis le cours reprend la ou il s'etait arrete.
 - Eleve sourd : il tape ses questions a tout moment dans le panneau, reponses ecrites uniquement.

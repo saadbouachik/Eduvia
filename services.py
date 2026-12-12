@@ -118,7 +118,7 @@ class MockAudio:
         return _beep_wav(), "audio/wav"  # un bip, pour pouvoir tester la lecture
 
     def transcribe(self, audio_bytes, language, filename="audio.webm"):
-        return "ouvre la bibliothèque"
+        return ""
 
     def match_command(self, text):
         return _keyword_action(text)

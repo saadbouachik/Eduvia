@@ -75,7 +75,7 @@ let L=[{id:1,l:'fr',m:'fr',ti:'Les animaux de la ferme',em:'🐄',ok:1,r:'À la 
 try{const j=JSON.parse(localStorage.nc2||'{}');if(j.K)K=j.K;if(j.L)L=j.L;if(j.day)S.day=true}catch(e){}
 function handicaps(k){return [...new Set((Array.isArray(k?.h)?k.h:[k?.h]).filter(h=>Object.hasOwn(HL,h)))]}
 K.forEach(k=>k.h=handicaps(k));
-const save=()=>{try{localStorage.nc2=JSON.stringify({K,L,day:S.day})}catch(e){}},H=()=>handicaps(S.kid),hasH=h=>H().includes(h),autoVoice=()=>hasH('blind')&&!hasH('deaf'),cur=()=>L.find(x=>x.id==S.cur)||L[0],lg=l=>l.l=='ar'?'ar-SA':'fr-FR',lgOf=x=>/[\u0600-\u06FF]/.test(x)?'ar-SA':'fr-FR';
+const save=()=>{try{localStorage.nc2=JSON.stringify({K,L,day:S.day})}catch(e){}},H=()=>handicaps(S.kid),hasH=h=>H().includes(h),autoVoice=()=>hasH('blind')&&!hasH('deaf'),autoListen=()=>hasH('blind')||hasH('dys'),cur=()=>L.find(x=>x.id==S.cur)||L[0],lg=l=>l.l=='ar'?'ar-SA':'fr-FR',lgOf=x=>/[\u0600-\u06FF]/.test(x)?'ar-SA':'fr-FR';
 let TT;function toast(m){const e=$('#tt');e.innerHTML='<div class="toast" role="status">'+esc(m)+'</div>';clearTimeout(TT);TT=setTimeout(()=>e.innerHTML='',2800)}
 
 /* ---------- Lecture audio : lire / pause / reprendre / arrêter / volume ---------- */
@@ -111,15 +111,18 @@ function quit(){sessionEpoch++;stopUser();listen(0);closeCourse();S.role=S.kid=n
 function nextL(d){let i=L.findIndex(l=>l.id==S.cur);i=(i+d+L.length)%L.length;S.cur=L[i].id;if(S.pg!='read')go('read');else{stop();draw();scrollTo(0,0)}if(autoVoice())say(L[i].ti,lg(L[i]))}
 function openSub(x){const m=/math/.test(x)?'ma':/arabe/.test(x)?'ar':'fr',l=L.find(z=>z.m==m);if(!l){say('Aucun cours trouvé.');return}S.cur=l.id;if(S.pg!='read')go('read');else{stop();draw()}if(autoVoice())say(l.ti,lg(l))}
 
-/* ---------- Commandes vocales (micro toujours actif pour l'élève aveugle) ---------- */
-let REC=null;
+/* ---------- Commandes vocales (écoute continue pour dyslexie et malvoyance) ---------- */
+let REC=null, listenRetry=null, listenRetryDelay=500, listenIssueNotified=false;
 function mi(){document.querySelectorAll('.mic').forEach(b=>{b.classList.toggle('on',!!S.mic);b.setAttribute('aria-pressed',String(!!S.mic));b.setAttribute('aria-label',S.mic?'Désactiver le micro':'Activer le micro');b.title=S.mic?'Désactiver le micro':'Activer le micro'});const d=$('#ds');if(d)d.textContent=S.mic?'🎤':''}
-function listen(on){if(!on){S.mic=0;try{REC&&REC.stop()}catch(e){}REC=null;mi();return}
+function scheduleListenRetry(R){if(listenRetry||!S.mic)return;const delay=listenRetryDelay;listenRetryDelay=Math.min(listenRetryDelay*2,5000);listenRetry=setTimeout(()=>{listenRetry=null;if(S.mic&&!REC)startListen(R)},delay)}
+function startListen(R){if(!S.mic||REC)return;const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=false;REC=r;
+ r.onresult=e=>{listenRetryDelay=500;listenIssueNotified=false;for(let i=e.resultIndex;i<e.results.length;i++)if(REC===r&&e.results[i].isFinal)onVoice(e.results[i][0].transcript)};
+ r.onerror=e=>{if(REC!==r)return;if(e.error=='not-allowed'||e.error=='service-not-allowed'){S.mic=0;REC=null;toast('Micro bloqué : autorise-le dans le navigateur.');mi()}else if(!listenIssueNotified&&e.error!='no-speech'&&e.error!='aborted'){listenIssueNotified=true;toast('Reconnaissance interrompue. Nouvelle tentative automatique…')}};
+ r.onend=()=>{if(S.mic&&REC===r){REC=null;scheduleListenRetry(R)}else mi()};
+ try{r.start()}catch(e){if(REC===r)REC=null;if(e?.name=='NotAllowedError'||e?.name=='SecurityError'){S.mic=0;toast('Micro bloqué : autorise-le dans le navigateur.');mi();return}if(!listenIssueNotified){listenIssueNotified=true;toast('Reconnaissance interrompue. Nouvelle tentative automatique…')}scheduleListenRetry(R)}mi()}
+function listen(on){if(!on){if(listenRetry){clearTimeout(listenRetry);listenRetry=null}S.mic=0;const r=REC;REC=null;try{r&&r.stop()}catch(e){}mi();return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){toast('Micro non pris en charge : utilise Chrome ou Edge.');return}if(REC)return;
- const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=false;REC=r;S.mic=1;
- r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onVoice(e.results[i][0].transcript)};
- r.onerror=e=>{if(e.error=='not-allowed'||e.error=='service-not-allowed'){S.mic=0;REC=null;toast('Micro bloqué : autorise-le dans le navigateur.');mi()}};
- r.onend=()=>{if(S.mic&&REC===r){try{r.start()}catch(e){}}else mi()};try{r.start()}catch(e){}mi()}
+ S.mic=1;listenRetryDelay=500;listenIssueNotified=false;startListen(R)}
 const QW=/^(c est quoi|qu est ce|quel|quelle|pourquoi|comment|combien|qui |ou |quand|est ce|explique|dis moi|raconte|peux tu|tu peux|que |quoi)/;
 function echo(x){if(!(P.on||Date.now()-P.t<2500))return false;const w=x.split(' '),s=new Set(nz(P.txt).split(' '));return w.length>=2&&w.filter(a=>s.has(a)).length/w.length>=.8}
 function onVoice(raw){if(S.role!='kid')return;raw=raw.replace(/^\s*(hey |dis |oh )?minou[\s,]+/i,'');const x=nz(raw);if(!x||echo(x))return;
@@ -145,7 +148,7 @@ async function send(q,v){q=(q||'').trim();if(!q||S.busy)return;const epoch=sessi
 
 /* ---------- Élèves, import, listes ---------- */
 function kidLogin(){const k=K.find(k=>nz(k.n)==nz($('#kn').value)&&String(k.id)==$('#ki').value.trim());if(!k){toast(t('Prénom ou identifiant incorrect'));return}
- listen(0);S.kid=k;S.role='kid';S.h=[];S.chat=[];S.pg='home';draw();if(hasH('blind'))listen(1);if(autoVoice())say('Bonjour '+k.n+'. Je t’écoute. Tu peux me poser une question ou demander de lire un cours.')}
+ listen(0);S.kid=k;S.role='kid';S.h=[];S.chat=[];S.pg='home';draw();if(autoListen())listen(1);if(autoVoice())say('Bonjour '+k.n+'. Je t’écoute. Tu peux me poser une question ou demander de lire un cours.')}
 let adultLoginBusy=false;
 async function pinK(k){if(adultLoginBusy)return;if(k=='⌫')S.pn=S.pn.slice(0,-1);else if(k=='✔'){adultLoginBusy=true;try{const r=await fetch('/api/adult/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:S.pn})});const j=await r.json();if(!r.ok)throw new Error(j.error||'Connexion impossible');if(S.pg=='pin'){S.role='ad';S.h=[];S.pg='dash'}}catch(e){toast(e.message||'Serveur indisponible')}finally{adultLoginBusy=false;S.pn=''}}else if(S.pn.length<4)S.pn+=k;draw()}
 async function recoverCode(event){event.preventDefault();const form=event.currentTarget,button=form.querySelector('button'),status=$('#recovery-status');button.disabled=true;status.textContent='Envoi en cours…';try{const r=await fetch('/api/adult/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:form.elements.email.value.trim()})});const j=await r.json();status.textContent=r.ok?j.message:(j.error||'Envoi impossible.')}catch(e){status.textContent='Serveur indisponible. Réessaie plus tard.'}finally{button.disabled=false}}
