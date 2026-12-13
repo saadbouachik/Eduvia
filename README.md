@@ -37,13 +37,50 @@ L'interface appelle `/courses` puis `/courses/{id}/adapt` pour importer un
 cours, `/chat` pour les questions et `/voice/synthesize` pour la voix lorsque
 le navigateur ne dispose pas de la langue choisie. Les cours importés gardent
 leur identifiant backend ; leur suppression dans l'interface supprime aussi
-le document backend. Les modifications pédagogiques et profils enfants restent
-dans le stockage local du navigateur. Le chat utilise le contexte du cours
+le document backend. Les modifications pédagogiques et profils enfants sont
+enregistrés dans SQLite sur le serveur. Le chat utilise le contexte du cours
 importé lorsque son lecteur est ouvert.
 
 Les modes simulés du backend restent disponibles pour les essais sans clé API.
 
-## Accès adulte et récupération du code
+## Les trois accès adultes
+
+Depuis **Espace adulte**, chaque personne choisit son rôle.
+
+| Accès | Fonctions |
+| --- | --- |
+| Administration | Créer, modifier et révoquer les comptes, rattacher les élèves aux parents, voir les sessions actives et changer le code administrateur |
+| Professeur | Gérer ses classes, cours, exercices, affectations et bilans. Échanger avec les parents rattachés |
+| Parent | Consulter et imprimer les résultats de ses enfants. Échanger avec leurs professeurs |
+
+Au premier démarrage après mise à jour, les anciennes sessions sont invalidées.
+Le code adulte devient le code administrateur. **Le changer immédiatement
+s’il a déjà été partagé** et vérifier que l’adresse de récupération appartient
+au responsable. Le code modifié en interface prime sur la valeur de .env.
+
+1. Dans Administration, créer un compte professeur avec un identifiant
+   unique et un mot de passe de 10 caractères minimum. Quitter la session.
+2. Dans Professeur, importer les données locales ou ajouter les élèves.
+3. Dans Administration, actualiser la liste et créer chaque compte parent
+   en cochant les enfants concernés. Utiliser Modifier pour réinitialiser
+   un mot de passe ou changer les rattachements. Toute modification ou
+   révocation du compte ferme ses sessions. Révoquer conserve les élèves.
+
+Les professeurs disposent chacun de leur propre espace. L’administration voit
+les prénoms et identifiants nécessaires au rattachement, sans les résultats.
+
+### Mise à jour depuis la classe partagée
+
+Avant de créer de nouveaux cours, ouvrir **Administration → Données sans
+professeur**. Attribuer l’ancienne classe partagée à un compte professeur
+sans cours ni élèves. Les anciens enregistrements ne précisent pas leur auteur.
+L’attribution transfère donc tout l’ancien ensemble au responsable choisi.
+Si plusieurs enseignants y travaillaient, vérifier cette répartition avant de
+distribuer les comptes. Un compte professeur révoqué laisse ses données dans
+un ensemble distinct, également réattribuable. Les conversations sont effacées
+quand un compte ou le rattachement correspondant est supprimé.
+
+## Récupération de l’accès administrateur
 
 Dans `.env`, renseigner `ADULT_CODE` avec le code à quatre chiffres choisi
 par le responsable. Le serveur vérifie le code saisi dans l'interface.
@@ -93,13 +130,152 @@ En cas de plusieurs correspondances, saisir le titre exact propose par Minou.
 Les questions ordinaires continuent a etre envoyees au LLM.
 Les commandes vocales d ouverture utilisent le meme mecanisme.
 
-Le micro s'active automatiquement lorsque l'élève se connecte avec le profil
-Dyslexie ou Aveugle / malvoyant. Le navigateur demande l'autorisation du micro
+Le micro s'active automatiquement pour les profils dyslexie, malvoyance,
+non-voyant ou motricité, sauf en mode sourd ou malentendant. Prévenir les familles
+et vérifier le service audio configuré. Le navigateur demande l'autorisation du micro
 si elle n'a pas encore été accordée. L'enregistrement et la transcription
-démarrent sans cliquer sur le bouton du micro, par séquences de 15 secondes.
+démarrent sans cliquer sur le bouton du micro, par séquences de 15 secondes
+maximum interrompues en cas de silence après une phrase.
 Les séquences silencieuses ne sont pas envoyées au service de transcription.
 Si la reconnaissance vocale du navigateur est utilisée en remplacement, elle
 reprend automatiquement après une interruption temporaire.
+
+## Première utilisation de la classe FastAPI
+
+1. Ouvrir l’espace Professeur avec le navigateur et l’adresse habituels. Avant
+   le premier enregistrement, confirmer l’import des données locales si elles
+   appartiennent à la classe. Les fichiers source restent sur le serveur initial.
+2. Créer un élève dans Enfants et conserver son identifiant confidentiel.
+   Créer des classes dans **Classes et planning** puis choisir la classe
+   et la langue de Minou dans **Enfants**.
+3. Publier deux cours avec des titres différents. Quitter l’espace Professeur,
+   entrer le prénom et l’identifiant de l’élève, puis ouvrir le quiz.
+4. Revenir au tableau de bord Professeur et ouvrir le bilan détaillé. Dans la
+   fenêtre d’impression, choisir Enregistrer au format PDF. Chaque réponse
+   compte comme une tentative, y compris les répétitions.
+
+La session par cookie dure une heure. Utiliser Quitter avant de changer
+d’utilisateur. Éviter les comptes simultanés dans le même navigateur.
+Le code administrateur à quatre chiffres et le prénom avec identifiant sont
+destinés au pilote local. Avant un accès distant, renforcer ces accès, prévoir HTTPS et
+`COOKIE_SECURE=true`. La limitation des tentatives est locale au processus.
+Les API de cours nécessitent une session professeur et /docs une session administrateur.
+
+### Planning, exercices et inclusion
+
+Dans **Professeur → Cours → Catalogue de cours**, sélectionner les cours
+souhaités ou utiliser **Tout sélectionner**. Les 16 nouveautés couvrent les
+fruits, les légumes, le marché, la croissance des plantes, la météo et les
+cinq sens en français et en arabe, ainsi que quatre activités de mathématiques.
+Chaque ajout depuis le catalogue est un brouillon. Utiliser **Affecter les
+cours** avant validation pour limiter la diffusion. Les cours déjà ajoutés
+ne sont pas remplacés. Un nouveau professeur peut aussi accepter les 20 cours
+de démonstration lors de son premier accès.
+
+- Dans **Classes et planning**, ouvrir un cours, choisir le jour conseillé,
+  les classes et les élèves. Sans destinataire spécifique, le cours validé
+  est accessible à tous les élèves du professeur. Le jour est un repère
+  hebdomadaire. Il ne bloque pas l’accès les autres jours.
+- Ajouter un QCM par cours, manuellement ou avec **Générer avec l’IA**.
+  Relire la correction avant d’enregistrer. L’élève ouvre **Faire l’exercice**
+  dans le lecteur. Le quiz de reconnaissance reste disponible.
+- Dans **Cours**, ajouter une illustration par partie et écrire sa description
+  ou la proposer via le modèle IA configuré avec vision, après confirmation.
+  Les illustrations originales des documents ne sont pas extraites automatiquement.
+- Dans le lecteur enfant, un clic droit, un clic simple ou un appui tactile
+  sur une photo ou un pictogramme demande à Minou de lire sa description validée.
+  Au clavier, utiliser Tab puis Entrée ou Espace. Le bouton **Arrêter** interrompt
+  la voix. Le profil sourd ou malentendant affiche la description sans lecture
+  automatique. Le lecteur n’envoie pas d’image au service IA.
+  Dans l’éditeur professeur, le clic droit sur une image ajoutée propose
+  une nouvelle description après confirmation de l’envoi au modèle de vision.
+- Les commandes comprennent « mes cours », « cours numéro deux », « lis »,
+  « exercice », « réponse deux », « j’ai terminé », « aide-moi » et « retour ».
+  Le français, l’arabe et des commandes en darija sont disponibles. Le rendu
+  oral dépend des voix et de la transcription installées. Le surlignage et
+  le défilement des sous-titres dépendent des événements de mots de la
+  synthèse vocale du navigateur. Le texte du cours reste disponible.
+- Les profils adaptent la lecture, la présentation, la taille des commandes
+  ou les pauses et les consignes de réponse de Minou. Le service reçoit des
+  consignes de présentation sans les intitulés des profils.
+
+### Bilans et messagerie
+
+Le temps affiché est une estimation par intervalles de 15 secondes, page
+visible, avec interaction récente ou lecture en cours. Les graphiques couvrent
+7 ou 30 jours UTC. Les taux par matière cumulent les tentatives sur les
+cours encore attribués. « J’ai terminé » est une déclaration de l’élève.
+Les conseils IA utilisent les matières et scores, sans prénom. Pour un PDF,
+utiliser **Imprimer / PDF** sur la fiche concernée puis enregistrer en PDF.
+
+Les notifications sont internes et actualisées toutes les 30 secondes
+sur la page visible. Le bilan inséré dans la messagerie est un texte
+modifiable. Vérifier le destinataire et le contenu avant envoi.
+
+### Administration et sauvegardes
+
+**Administration** permet de définir le nom et le logo, de suivre le dernier
+statut HTTP des services, les appels, les erreurs et les sauvegardes. Le
+journal enregistre le rôle, la route, l’heure et le statut sans le corps des
+messages. Pour estimer le coût du modèle, renseigner LLM_INPUT_USD_M et
+LLM_OUTPUT_USD_M avec les tarifs par million de jetons. Le calcul applique
+ces tarifs à tous les jetons déclarés par le fournisseur, hors coûts audio.
+
+Le serveur vérifie après une minute, puis chaque heure, si la sauvegarde
+du jour est nécessaire. Les copies se trouvent dans backups/auto-AAAA-MM-JJ
+sous le dossier de données. Aucune rotation automatique. Surveiller l’espace
+disque, les accès à ces copies et les éventuels échecs. Les copies ne
+contiennent ni sessions actives, ni demandes de clés en attente, ni audio.
+
+## Clé d’accès sur l’appareil personnel de l’enfant
+
+Utiliser le serveur FastAPI à l’adresse exacte `http://localhost:8000` pour
+un essai sur le PC serveur. Pour une tablette ou un téléphone, publier le
+service sur un domaine HTTPS accessible depuis cet appareil. Dans le .env
+du serveur, indiquer par exemple `WEBAUTHN_ORIGIN=https://classe.exemple.ma`
+et `COOKIE_SECURE=true`, puis relancer le serveur. Ne pas utiliser l’adresse
+IP locale en HTTP. Conserver le même domaine après l’inscription.
+
+1. Avec le parent ou le professeur, ouvrir **Prénom et identifiant** sur
+   l’appareil personnel et connecter l’enfant.
+2. Sélectionner **Ma clé d’accès**, puis **Activer ma clé d’accès**.
+   Confirmer sur l’appareil. L’application exige la vérification locale
+   et enregistre une clé publique, jamais une image d’empreinte.
+3. Quitter. Depuis l’accueil, utiliser **Connexion par clé d’accès** ou
+   appuyer sur Entrée lorsque la page a le focus. **Écouter les instructions**
+   utilise la synthèse du navigateur. Vérifier que le bon profil s’ouvre.
+4. Pour remplacer une clé, dans **Professeur → Enfants**, choisir
+   **Révoquer la clé d’accès**. Cette action ferme les sessions de l’élève.
+   Recommencer l’inscription sur son nouvel appareil. L’ancienne clé peut
+   encore apparaître dans le gestionnaire de mots de passe de l’appareil.
+
+Une seule clé active par enfant. Le gestionnaire du système peut la synchroniser
+sur plusieurs appareils. La connexion classique reste disponible et permet
+l’inscription initiale, donc protéger le prénom et surtout l’identifiant de
+l’enfant. En cas de perte d’un appareil, la révocation de la clé ne change
+pas ces identifiants. La vérification locale peut utiliser un code, une
+empreinte ou le visage selon le matériel. Tester sur les appareils cibles
+avant de distribuer les accès.
+
+## Sauvegarde et tests
+
+Arrêter le serveur puis exécuter `python backup.py` depuis le projet.
+Le dossier backups horodaté contient la base et les documents hors audio.
+Protéger ces copies qui contiennent des données personnelles. Conserver
+séparément le fichier .env. Pour restaurer, serveur arrêté, préserver une
+copie des données actuelles puis replacer courses.db et storage ensemble.
+
+Exécuter `python -m unittest test_classroom test_passkeys -v` et `node test_ui.cjs`.
+Le second test génère le HTML avec un DOM simulé.
+Avec Chrome et Playwright installés, `python check_browser.py` vérifie les
+principaux parcours sur une base temporaire et avec des requêtes locales.
+
+## Docker local
+
+    docker build -t nour-classe .
+    docker run --rm --env-file .env -p 127.0.0.1:8000:8000 -v nour-data:/data nour-classe
+
+Le volume Docker est indépendant des données du lancement local.
 
 ## Version Flask
 

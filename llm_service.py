@@ -129,7 +129,10 @@ def _chat(messages: list[dict], json_mode: bool = False, timeout: float = 60.0) 
     if r.status_code != 200:
         raise LLMError(_HTTP_MESSAGES.get(r.status_code, f"Erreur du service IA ({r.status_code})."), r.status_code)
     try:
-        content = r.json()["choices"][0]["message"]["content"]
+        payload = r.json()
+        content = payload["choices"][0]["message"]["content"]
+        from operations import count
+        count(payload)
     except (KeyError, IndexError, ValueError, TypeError) as e:
         raise LLMError("Réponse inattendue du service IA.") from e
     if not content or not str(content).strip():
@@ -317,25 +320,25 @@ def _mock_svg(heading: str) -> str:
 
 
 # ------------------------------------------------------------ answer_course
-def answer_course(question: str, context: str, language: str = "fr") -> str:
+def answer_course(question: str, context: str, language: str = "fr", style: str = "") -> str:
     """Répond uniquement à partir du cours fourni ; signale les informations absentes."""
     if language not in LANG_NAME:
         raise ValueError(f"Langue non prise en charge : {language}")
     if settings.use_mocks:
         return _mock_answer(question, context, language, course=True)
-    system = render("answer_course", language_name=LANG_NAME[language], not_in_course=NOT_IN_COURSE[language])
+    system = render("answer_course", language_name=LANG_NAME[language], not_in_course=NOT_IN_COURSE[language]) + "\n" + style
     user = f"<cours>\n{scrub_personal_data(context)[:MAX_CONTEXT_CHARS]}\n</cours>\n\nQuestion : {scrub_personal_data(question)}"
     return _chat([{"role": "system", "content": system}, {"role": "user", "content": user}]).strip()
 
 
 # ----------------------------------------------------------- answer_general
-def answer_general(question: str, language: str = "fr", history: Optional[list[ChatTurn]] = None) -> str:
+def answer_general(question: str, language: str = "fr", history: Optional[list[ChatTurn]] = None, style: str = "") -> str:
     """Répond à une question éducative générale, adaptée aux enfants."""
     if language not in LANG_NAME:
         raise ValueError(f"Langue non prise en charge : {language}")
     if settings.use_mocks:
         return _mock_answer(question, "", language, course=False)
-    system = render("answer_general", language_name=LANG_NAME[language])
+    system = render("answer_general", language_name=LANG_NAME[language]) + "\n" + style
     messages = [{"role": "system", "content": system}]
     for turn in (history or [])[-6:]:
         messages.append({"role": turn.role, "content": scrub_personal_data(turn.text)[:1000]})

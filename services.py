@@ -92,13 +92,13 @@ class MockLLM:
             ],
         }
 
-    def answer_course(self, question, context, language):
+    def answer_course(self, question, context, language, style=""):
         return {
             "answer": f"[Simulé] Réponse à « {question} » d'après le cours ({len(context)} caractères lus).",
             "uncertain": False,
         }
 
-    def answer_general(self, question, language, history):
+    def answer_general(self, question, language, history, style=""):
         return {
             "answer": f"[Simulé] Réponse générale à : {question} (historique : {len(history)} messages)",
             "uncertain": False,
@@ -147,18 +147,18 @@ class RealLLM:
         lesson = self._call(self.module.adapt_course, text, language, age)
         return lesson.model_dump(mode="json")
 
-    def answer_course(self, question, context, language):
-        answer = self._call(self.module.answer_course, question, context, language)
+    def answer_course(self, question, context, language, style=""):
+        answer = self._call(self.module.answer_course, question, context, language, style)
         # Quand l'information n'est pas dans le cours, le module répond par une phrase fixe
         uncertain = any(phrase in answer for phrase in self.module.NOT_IN_COURSE.values())
         return {"answer": answer, "uncertain": uncertain}
 
-    def answer_general(self, question, language, history):
+    def answer_general(self, question, language, history, style=""):
         turns = [
             self.module.ChatTurn(role=item["role"], text=item.get("content") or item.get("text", ""))
             for item in history
         ]
-        answer = self._call(self.module.answer_general, question, language, turns)
+        answer = self._call(self.module.answer_general, question, language, turns, style)
         return {"answer": answer, "uncertain": False}
 
     def interpret_intent(self, utterance, context):

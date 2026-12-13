@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!*.py
+!index.html
+!classroom.js
+!school.js
+!lessons.js
+!prompts/
+!prompts/**

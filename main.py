@@ -26,22 +26,43 @@ import logging
 import re
 
 from fastapi import Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
+from passkeys import configured_origin
 
 from services import get_audio, get_llm
 from errors import InvalidServiceResponseError, RateLimitedError
 from schemas import ChatTurn, all_allowed_actions, intent_for_action
 
 MAX_UPLOAD_MB = 20
-STORAGE = Path("storage")
-STORAGE.mkdir(exist_ok=True)
-DB_PATH = "courses.db"
+DATA_DIR = Path(os.getenv("NOUR_DATA_DIR", "."))
+STORAGE = DATA_DIR / "storage"
+STORAGE.mkdir(parents=True, exist_ok=True)
+DB_PATH = str(DATA_DIR / "courses.db")
 
-app = FastAPI(title="Assistant IA - Accessibilité des cours")
+import operations
+app = FastAPI(title="Assistant IA - Accessibilité des cours",lifespan=operations.lifespan)
 
 @app.get("/", include_in_schema=False)
-def frontend():
+def frontend(request: Request):
+    # Use the same host for the initial page, session cookie and WebAuthn ceremony.
+    if request.url.hostname in {"127.0.0.1", "::1"} and request.url.scheme == "http":
+        port = request.url.port or 80
+        local = "http://localhost" if port == 80 else f"http://localhost:{port}"
+        if configured_origin() == local:
+            return RedirectResponse(local + "/", status_code=307)
     return FileResponse(Path(__file__).resolve().parent / "index.html")
+
+@app.get("/classroom.js", include_in_schema=False)
+def classroom_script():
+    return FileResponse(Path(__file__).with_name("classroom.js"), media_type="text/javascript")
+
+@app.get("/school.js", include_in_schema=False)
+def school_script():
+    return FileResponse(Path(__file__).with_name("school.js"), media_type="text/javascript")
+
+@app.get("/lessons.js", include_in_schema=False)
+def lessons_script():
+    return FileResponse(Path(__file__).with_name("lessons.js"), media_type="text/javascript")
 
 
 # ---------- Format d'erreur unique pour toute l'API ----------
@@ -51,6 +72,7 @@ def frontend():
 ERROR_CODES = {
     400: "BAD_REQUEST",
     401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
     404: "NOT_FOUND",
     405: "METHOD_NOT_ALLOWED",
     413: "PAYLOAD_TOO_LARGE",
@@ -137,6 +159,9 @@ def init_db():
 
 init_db()
 
+from classroom import install
+session = install(app, db)
+
 
 def find_course(course_id: str):
     """Retourne le cours, ou renvoie une erreur 404 s'il n'existe pas."""
@@ -157,7 +182,7 @@ class AdaptRequest(BaseModel):
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     mode: Literal["course", "general"]
-    language: Literal["fr", "ar"]
+    language: Literal["fr", "ar", "ary"]
     course_id: Optional[str] = None
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
@@ -200,7 +225,7 @@ def verify_adult_code(conn: sqlite3.Connection, candidate: str) -> bool:
         return secrets.compare_digest(hash_adult_code(candidate, saved["salt"]), saved["code_hash"])
     code = os.getenv("ADULT_CODE", "")
     if not re.fullmatch(r"[0-9]{4}", code):
-        raise HTTPException(503, "Le code adulte doit être configuré par le responsable.")
+        raise HTTPException(503, "Le code administrateur doit être configuré par le responsable.")
     return secrets.compare_digest(candidate, code)
 
 
@@ -214,7 +239,7 @@ def adult_login(data: AdultLoginRequest):
     with db() as conn:
         if not verify_adult_code(conn, data.code):
             raise HTTPException(401, "Code incorrect.")
-    return {"ok": True}
+    return session()
 
 
 @app.post("/api/adult/change-code")
@@ -233,7 +258,8 @@ def change_adult_code(data: AdultCodeChangeRequest):
             """,
             (salt, hash_adult_code(data.new_code, salt)),
         )
-    return {"ok": True}
+        conn.execute("DELETE FROM sessions WHERE role='admin'")
+    return session()
 
 
 @app.post("/api/adult/recover")
@@ -266,7 +292,7 @@ def recover_adult_code(data: AdultRecoveryRequest):
     code = f"{secrets.randbelow(1_000_000):06d}"
     try:
         mail = EmailMessage()
-        mail["Subject"] = "Nour Classe — récupération du code adulte"
+        mail["Subject"] = "Nour Classe — récupération de l’accès administrateur"
         mail["From"] = sender
         mail["To"] = recipient
         mail.set_content(f"Bonjour,\n\nVotre code de récupération Nour Classe est : {code}\n"
@@ -304,7 +330,7 @@ def verify_adult_recovery(data: AdultRecoveryVerifyRequest):
             elif secrets.compare_digest(data.recovery_id, recovery_id):
                 if secrets.compare_digest(data.code, code):
                     recovery_challenge = None
-                    return {"ok": True}
+                    return session()
                 recovery_challenge = (recovery_id, code, expires, attempts - 1) if attempts > 1 else None
     raise HTTPException(401, "Code de récupération incorrect ou expiré.")
 
@@ -317,7 +343,7 @@ def health():
 
 
 @app.post("/courses")
-def create_course(file: UploadFile = File(...), language: str = Form("fr")):
+def create_course(request: Request, file: UploadFile = File(...), language: str = Form("fr")):
     # 1. Vérifier l'extension (.pdf, .docx ou .pptx)
     ext = Path(file.filename or "").suffix.lower()
     if ext not in SIGNATURES:
@@ -356,6 +382,7 @@ def create_course(file: UploadFile = File(...), language: str = Form("fr")):
 
     # 6. Enregistrer le cours dans la base de données
     with db() as conn:
+        conn.execute("INSERT INTO documents VALUES(?,?)",(course_id,request.state.username))
         conn.execute(
             "INSERT INTO courses (id, title, language, status, text, page_count, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -379,11 +406,12 @@ def create_course(file: UploadFile = File(...), language: str = Form("fr")):
 
 
 @app.get("/courses")
-def list_courses():
+def list_courses(request: Request):
     with db() as conn:
         rows = conn.execute(
             "SELECT id AS course_id, title, language, status, page_count, created_at "
-            "FROM courses ORDER BY created_at DESC"
+            "FROM courses WHERE id IN (SELECT id FROM documents WHERE teacher=?) ORDER BY created_at DESC",
+            (request.state.username,)
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -454,6 +482,7 @@ def delete_course(course_id: str):
     with db() as conn:
         conn.execute("DELETE FROM adaptations WHERE course_id = ?", (course_id,))
         conn.execute("DELETE FROM courses WHERE id = ?", (course_id,))
+        conn.execute("DELETE FROM documents WHERE id = ?", (course_id,))
     shutil.rmtree(STORAGE / course_id, ignore_errors=True)
     return {"deleted": True}
 
@@ -497,7 +526,11 @@ def adapt_course(course_id: str, body: AdaptRequest):
 
 
 @app.post("/chat")
-def chat(body: ChatRequest):
+def chat(body: ChatRequest, request: Request):
+    from school import teaching_style
+    style=teaching_style(getattr(request.state,"preferences",[]))
+    if body.mode == "course" and body.course_id not in request.state.allowed:
+        raise HTTPException(403, "Cours non publié.")
     if body.mode == "course":
         if not body.course_id:
             raise HTTPException(status_code=400, detail="course_id est obligatoire en mode course.")
@@ -507,9 +540,9 @@ def chat(body: ChatRequest):
                 status_code=422,
                 detail=f"Ce cours n'a pas de texte exploitable (statut : {row['status']}).",
             )
-        result = call_service(get_llm, "answer_course", body.question, row["text"], body.language)
+        result = call_service(get_llm, "answer_course", body.question, row["text"], body.language, style)
     else:
-        result = call_service(get_llm, "answer_general", body.question, body.language, [turn.model_dump() for turn in body.history])
+        result = call_service(get_llm, "answer_general", body.question, body.language, [turn.model_dump() for turn in body.history],style)
 
     # On vérifie ce que l'IA a renvoyé avant de le transmettre à l'appli
     answer = result.get("answer") if isinstance(result, dict) else None
