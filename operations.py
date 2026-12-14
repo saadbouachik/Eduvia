@@ -103,7 +103,10 @@ def install(app,db):
     def branding():
         with db() as conn:
             row=conn.execute("SELECT data FROM branding WHERE id=1").fetchone()
-            return json.loads(row[0]) if row else {"name":"Nour Classe","logo":""}
+            data = json.loads(row[0]) if row else {"name":"Eduvia","logo":""}
+            if data["name"] == "Nour Classe":
+                data["name"] = "Eduvia"
+            return data
 
     @app.put("/api/branding")
     def customize(body:Brand):

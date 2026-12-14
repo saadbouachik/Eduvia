@@ -54,6 +54,10 @@ def frontend(request: Request):
 def classroom_script():
     return FileResponse(Path(__file__).with_name("classroom.js"), media_type="text/javascript")
 
+@app.get("/eduvia.png", include_in_schema=False)
+def platform_logo():
+    return FileResponse(Path(__file__).with_name("eduvia.png"), media_type="image/png")
+
 @app.get("/school.js", include_in_schema=False)
 def school_script():
     return FileResponse(Path(__file__).with_name("school.js"), media_type="text/javascript")
@@ -180,14 +184,14 @@ class AdaptRequest(BaseModel):
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     mode: Literal["course", "general"]
-    language: Literal["fr", "ar", "ary"]
+    # Les anciens clients envoient encore language. Ne pas imposer ce choix à la réponse.
     course_id: Optional[str] = None
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
 
 class SynthesizeRequest(BaseModel):
     text: str
-    language: Literal["fr", "ar"]
+    language: Literal["fr", "ar", "ary", "en", "es"]
 
 
 class CommandRequest(BaseModel):
@@ -537,9 +541,8 @@ def chat(body: ChatRequest, request: Request):
                 status_code=422,
                 detail=f"Ce cours n'a pas de texte exploitable (statut : {row['status']}).",
             )
-        result = call_service(get_llm, "answer_course", body.question, row["text"], body.language, style)
-    else:
-        result = call_service(get_llm, "answer_general", body.question, body.language, [turn.model_dump() for turn in body.history],style)
+    context = row["text"] if body.mode == "course" else None
+    result = call_service(get_llm, "answer_auto", body.question, context, body.history, style)
 
     # On vérifie ce que l'IA a renvoyé avant de le transmettre à l'appli
     answer = result.get("answer") if isinstance(result, dict) else None
@@ -550,7 +553,7 @@ def chat(body: ChatRequest, request: Request):
         "answer": answer,
         "uncertain": result.get("uncertain", False),
         "mode": body.mode,
-        "language": body.language,
+        "language": result["language"],
     }
 
 

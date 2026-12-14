@@ -18,7 +18,8 @@ import httpx
 
 from app.config import settings
 
-VOICES = {"fr": "fr-FR-DeniseNeural", "ar": "ar-SA-ZariyahNeural"}
+VOICES = {"fr": "fr-FR-DeniseNeural", "ar": "ar-SA-ZariyahNeural",
+          "ary": "ar-MA-MounaNeural", "en": "en-US-JennyNeural", "es": "es-ES-ElviraNeural"}
 MAX_TTS_CHARS = 3000
 
 

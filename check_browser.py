@@ -31,6 +31,8 @@ def check(root):
             page.set_default_timeout(4000)
             page.on("dialog",lambda dialog:dialog.accept())
             page.goto(origin)
+            assert page.title()=="Eduvia"
+            page.wait_for_function("""()=>document.querySelector('.wrap img[src="/eduvia.png"]')?.naturalWidth > 0""")
             return page
 
         admin.post("/api/adult/login",json={"code":"0932"}).raise_for_status()
@@ -91,6 +93,38 @@ def check(root):
         child.get_by_text("Ma semaine").click()
         assert child.evaluate("document.documentElement.scrollWidth<=innerWidth")
         child.get_by_text("Les animaux de la ferme",exact=True).click()
+        # Synthetic audio only. Avoid the physical microphone and external transcription.
+        child.evaluate("""() => {
+          window.sourceContext=new AudioContext();
+          const oscillator=sourceContext.createOscillator();
+          window.volumeNode=sourceContext.createGain();
+          volumeNode.gain.value=0;
+          oscillator.connect(volumeNode);oscillator.start();
+          navigator.mediaDevices.getUserMedia=async()=>{
+            const output=sourceContext.createMediaStreamDestination();
+            volumeNode.connect(output);return output.stream;
+          };
+          transcribeAudio=async()=>{};
+        }""")
+        child.locator(".sl").first.wait_for()
+        child.locator(".wrap .mic").first.click()
+        child.locator("#mic-strip").wait_for()
+        child.evaluate("async()=>{await sourceContext.resume();volumeNode.gain.value=.2}")
+        child.wait_for_function("document.querySelector('#mic-wave i:nth-child(20)').getBoundingClientRect().height>15")
+        assert child.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        child.evaluate("volumeNode.gain.value=0")
+        child.wait_for_function("document.querySelector('#mic-wave i:nth-child(20)').getBoundingClientRect().height<5")
+        child.locator("#mic-end").click()
+        child.locator("#mic-strip").wait_for(state="hidden")
+        child.wait_for_function("recording===null")
+        assert child.evaluate("()=>{S.kid.h.push('dys');startAutoTranscription();S.kid.h.pop();return !autoMicSession&&!S.mic}")
+        child.evaluate("()=>{S.kid.h.push('blind');startAutoTranscription()}")
+        child.locator("#mic-strip").wait_for()
+        child.evaluate("volumeNode.gain.value=.2")
+        child.wait_for_function("document.querySelector('#mic-wave i:nth-child(20)').getBoundingClientRect().height>15")
+        child.locator("#mic-end").click()
+        child.locator("#mic-strip").wait_for(state="hidden")
+        child.evaluate("()=>{S.kid.h.pop();sourceContext.close()}")
         child.evaluate("""() => {
           window.spoken=[];
           window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
@@ -118,6 +152,15 @@ def check(root):
         child.get_by_text("Faire l’exercice").click()
         child.get_by_text("1. Le brocoli",exact=True).click()
         child.get_by_text("Le brocoli a une tige",exact=False).wait_for()
+        from unittest.mock import patch
+        from services import MockLLM
+        with patch.object(main,"get_llm",return_value=MockLLM()):
+            languages=child.evaluate("""async()=>{
+                for(const q of ['Pourquoi la pluie ?', 'ما لون التفاحة؟', 'chno hiya toufaha ?', 'What is an apple?'])
+                    await send(q,0);
+                return S.chat.filter(m=>m.w==='bot').slice(-4).map(m=>m.lang)
+            }""")
+            assert languages==['fr','ar','ary','en'], languages
         parent=login("Parent","parent1")
         parent.set_viewport_size({"width":390,"height":844})
         parent.get_by_text("30 jours",exact=True).click()
@@ -145,7 +188,6 @@ def check(root):
         management.locator('[name="recovery_email"]').fill("updated.test@gmail.com")
         management.get_by_role("button",name="Enregistrer",exact=True).click()
         management.get_by_text("Gmail de récupération · updated.test@gmail.com",exact=True).wait_for()
-        from unittest.mock import patch
         with patch("recovery.smtp_config"),patch("recovery.send_code") as mail:
             reset=page_for()
             reset.get_by_text("Espace adulte",exact=False).first.click()

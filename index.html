@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Nour Classe</title>
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Eduvia</title><link rel="icon" type="image/png" href="/eduvia.png"><link rel="apple-touch-icon" href="/eduvia.png">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;700&family=Cairo:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#141838;--cd:#222a66;--tx:#f1f0ff;--vi:#6d5be8;--or:#e8741f;--mi:#1f9e82;--su:#ffd84d;--pk:#e8456b;--fs:1;--ls:0}
@@ -75,10 +75,10 @@ body[data-page=wel] .wrap{padding-top:clamp(30px,7vh,90px)}body[data-page=wel] h
  .chart{height:112px;display:flex;align-items:end;gap:4px;border-bottom:1px solid var(--line)}.chart div{background:var(--vi);flex:1;border-radius:5px 5px 0 0}
  #feed{max-height:45vh;overflow:auto}#feed p,.advice{white-space:pre-line;overflow-wrap:anywhere}
  .brand img{width:40px;height:40px;object-fit:contain}.brand-text{max-width:30vw;overflow:hidden;text-overflow:ellipsis}
- summary{cursor:pointer;font-weight:bold}.motor button{min-height:70px}.motor input{min-height:48px}
+ summary{cursor:pointer;font-weight:bold}
  .calm .cat,.calm .big i,.calm #dock{display:none}.calm .g{grid-template-columns:1fr}.calm *{animation:none!important;transition:none!important}
  .dys .txt{line-height:2}.txt mark{background:#ffe266;color:#121212}
- .deaf .desc{font-size:1.15em}.focus .sl{border-inline-start:6px solid var(--mi)}
+ .deaf .desc{font-size:1.15em}
  @media print{.tools,#feed{display:none!important}.individual{break-inside:avoid}.chart{print-color-adjust:exact}}
 .key-entry{max-width:520px;margin:0 auto 16px}.key-entry .big{width:100%;padding:1em;margin-bottom:12px}.key-entry small{font-weight:400;font-size:.8em}.key-entry span{font-size:1.5em}
 .access{max-width:540px}.access label{display:block;margin:14px 0}
@@ -103,7 +103,24 @@ meter{accent-color:var(--mi);max-width:32%}
  [data-role=teacher] .wrap{margin:0;padding:0}
 }
 #captions:not([hidden]){position:sticky;top:0;z-index:12;background:#101827;color:white;text-align:center;padding:10px;max-height:20vh;overflow:auto}
-</style></head><body><div id="captions" dir="auto" hidden></div><div id="app"></div><div id="dock" class="dock cl"></div><div id="tt"></div>
+#mic-strip:not([hidden]){position:sticky;top:0;z-index:11;height:60px;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:4px 8px}
+#mic-strip:not([hidden]) ~ #app .tb{top:60px}
+#mic-strip:not([hidden]) ~ #tt .toast{top:135px}
+@media(min-width:900px){#mic-strip:not([hidden]) ~ .dock{top:134px}}
+.mic-pill{display:flex;align-items:center;gap:12px;width:min(100%,490px);background:#111931;color:#fff;border:1px solid #485477;border-radius:28px;padding:3px 4px 3px 16px;padding-inline:16px 4px;box-shadow:0 3px 12px #10182722}
+#mic-label{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;white-space:nowrap;letter-spacing:normal}
+#mic-label:before{content:"";width:9px;height:9px;border-radius:50%;background:#ff637c}
+#mic-wave{height:34px;min-width:0;flex:1;display:flex;justify-content:space-between;align-items:center;direction:ltr}
+#mic-wave i{width:1.45%;height:100%;background:var(--ink);border-radius:8px;transform:scaleY(.09);transition:transform 75ms linear}
+#mic-end{display:grid;place-items:center;border-radius:50%;background:white;min-height:44px;width:44px;flex:none;padding:0}
+#mic-end:before{content:"";width:15px;height:15px;background:#19223c;border-radius:3px}
+:root[data-hc] #mic-wave i{background:#fff}
+@media(prefers-reduced-motion:reduce){#mic-wave i{transition:none}}
+@media print{#mic-strip{display:none!important}}
+</style></head><body><div id="mic-strip" hidden>
+ <div class="mic-pill"><span role="status" id="mic-label"></span><div aria-hidden="true" id="mic-wave"></div>
+ <button type="button" id="mic-end" onclick="recordVoice()" aria-label="Arrêter le micro"></button></div>
+</div><div id="captions" dir="auto" hidden></div><div id="app"></div><div id="dock" class="dock cl"></div><div id="tt"></div>
 <script>
 // Les requêtes utilisent le même serveur que cette page.
 async function api(path, options={}){
@@ -116,7 +133,7 @@ function postJSON(path,body,signal){return api(path,{method:'POST',headers:{'Con
 
 const D={'Retour':'رجوع','Accueil':'الرئيسية','Mes cours':'دروسي','Réglages':'الإعدادات','Je suis un enfant':'أنا طفل','Parent ou enseignant':'ولي أمر أو معلم','Entrer':'دخول','Prénom':'الاسم','Identifiant':'المعرّف','Tout':'الكل','Chercher un cours…':'ابحث عن درس…','Lire le texte':'اقرأ النص','Lire les descriptions':'اقرأ الأوصاف','Pause':'إيقاف مؤقت','Arrêter':'توقف','Parler':'تكلم','Cours précédent':'الدرس السابق','Cours suivant':'الدرس التالي','Écouter la description':'استمع للوصف','Description de l’image':'وصف الصورة','Texte':'النص','Partie':'الجزء','Résumé':'ملخص','Non relu':'غير مراجع','Envoyer':'إرسال','Écris à Minou…':'اكتب لميمو…','Enfants':'الأطفال','Importer':'استيراد','Cours':'الدروس','Tableau':'اللوحة','Tableau de bord':'لوحة التحكم','Ajouter':'إضافة','Retirer':'حذف','Aucun cours trouvé':'لا توجد دروس','Prénom ou identifiant incorrect':'الاسم أو المعرّف غير صحيح','Français':'الفرنسية','Arabe':'العربية','Maths':'الرياضيات'};
 const t=s=>S.ar&&D[s]||s,$=s=>document.querySelector(s),esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),nz=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\u0600-\u06ff ]/g,' ').replace(/\s+/g,' ').trim(),clean=x=>x.replace(/[^\p{L}\p{N}\s.,!?'’:;-]/gu,'');
-const SUB={fr:'Français',ar:'Arabe',ma:'Maths'},SI={fr:'🇫🇷',ar:'🇲🇦',ma:'🔢'},CC={fr:'#6d5be8',ar:'#e8741f',ma:'#1f9e82'},HL={dys:'Dyslexie',blind:'Malvoyance',audioOnly:'Non-voyant',calm:'Autisme · interface simplifiée',focus:'TDAH · pauses',motor:'Motricité · grandes commandes',deaf:'Sourd / malentendant',other:'Autre'};
+const SUB={fr:'Français',ar:'Arabe',ma:'Maths'},SI={fr:'🇫🇷',ar:'🇲🇦',ma:'🔢'},CC={fr:'#6d5be8',ar:'#e8741f',ma:'#1f9e82'},HL={dys:'Dyslexie',blind:'Malvoyance',audioOnly:'Non-voyant',calm:'Autisme · interface simplifiée',deaf:'Sourd / malentendant',other:'Autre'};
 let S={tok:0,dx:false,day:false,pg:'wel',h:[],role:null,kid:null,cur:null,q:'',f:'all',vol:1,ar:false,fs:1,ls:0,hc:false,chat:[],busy:0,mic:0,imp:0,err:'',pn:''};
 let K=[];
 let L=[{id:1,l:'fr',m:'fr',ti:'Les animaux de la ferme',em:'🐄',ok:1,r:'À la ferme, on trouve une vache, un cochon et une poule.',sl:[{e:'🐄🐖☀️',t:'La vache dit meuh. Le cochon dort.',d:'Une vache blanche et noire est à gauche. Un cochon rose dort à droite. Le soleil brille en haut.'},{e:'🐔🌾',t:'La poule mange du grain.',d:'Une poule rousse, au centre, picore des grains jaunes sur le sol.'}]},
@@ -127,12 +144,14 @@ try{S.day=localStorage.theme!=='dark'}catch{}
 </script><script src="/lessons.js"></script><script src="/classroom.js"></script><script src="/school.js"></script><script>
 function handicaps(k){return [...new Set((Array.isArray(k?.h)?k.h:[k?.h]).filter(h=>Object.hasOwn(HL,h)))]}
 K.forEach(k=>k.h=handicaps(k));
-const save=()=>S.role==="teacher"?persist():Promise.resolve(true),H=()=>handicaps(S.kid),hasH=h=>H().includes(h),autoVoice=()=>(hasH('blind')||hasH('audioOnly'))&&!hasH('deaf'),autoListen=()=>(autoVoice()||hasH('dys')||hasH('motor'))&&!hasH('deaf'),cur=()=>L.find(x=>x.id==S.cur)||L[0],lg=l=>l.l=='ar'?'ar-SA':'fr-FR',lgOf=x=>/[\u0600-\u06FF]/.test(x)?'ar-SA':'fr-FR';
+const save=()=>S.role==="teacher"?persist():Promise.resolve(true),H=()=>handicaps(S.kid),hasH=h=>H().includes(h),autoVoice=()=>(hasH('blind')||hasH('audioOnly'))&&!hasH('deaf'),autoListen=()=>autoVoice(),cur=()=>L.find(x=>x.id==S.cur)||L[0],lg=l=>l.l=='ar'?'ar-SA':'fr-FR',lgOf=x=>/[\u0600-\u06FF]/.test(x)?'ar-SA':'fr-FR';
 let TT;function toast(m){const e=$('#tt');e.innerHTML='<div class="toast" role="status">'+esc(m)+'</div>';clearTimeout(TT);TT=setTimeout(()=>e.innerHTML='',2800)}
 
 /* ---------- Lecture audio : lire / pause / reprendre / arrêter / volume ---------- */
 let VO=[],P={id:0,on:0,pau:0,txt:'',pos:0,lg:'fr-FR',k:'',vc:0,cb:null,t:0},AU=null;
 const lv=()=>{VO=window.speechSynthesis?.getVoices()||[]};lv();if(window.speechSynthesis)window.speechSynthesis.onvoiceschanged=lv;
+const replyVoice=lang=>({fr:'fr-FR',ar:'ar-SA',ary:'ar-MA',en:'en-US',es:'es-ES'})[lang]||lang;
+const commandLanguage=text=>/^(?:افتح|الرجوع|رجوع|دروسي|الصفحة|مكتبة|الدرس|الرئيسية)/.test(text)?'ar':/^(?:وريني|بغيت|حل |عاوني|رجع)/.test(text)?'ary':/^(?:ouvre|montre|affiche|retour|mes cours|va |aide)/.test(text)?'fr':lgOf(text)==='fr-FR'?'fr':'ar';
 const voice=g=>{lv();const p=g.slice(0,2);return VO.find(a=>a.lang.replace('_','-').toLowerCase()==g.toLowerCase())||VO.find(a=>a.lang.toLowerCase().startsWith(p))};
 function stat(){const e=$('#ps');if(e)e.textContent=P.pau?'⏸':P.on?'🔊':'';caption();document.querySelectorAll('.picture-stop').forEach(b=>b.hidden=!(P.on&&P.k===b.dataset.voice))}
 function stop(){P.id++;P.on=P.pau=P.vc=0;P.cb=null;P.t=Date.now();window.speechSynthesis?.cancel();window.speechSynthesis?.resume();if(AU){AU.pause();AU=null}stat()}
@@ -147,7 +166,9 @@ function begin(from){const id=++P.id,v=voice(P.lg);P.on=1;P.pau=0;stat();
  u.onerror=e=>{if(id==P.id&&e.error!='interrupted'&&e.error!='canceled'){P.on=0;stat();toast('Lecture impossible : '+e.error)}};
  setTimeout(()=>{if(id==P.id)speechSynthesis.speak(u)},120)}
 async function srv(x){const id=P.id;
- try{const result=await postJSON('/voice/synthesize',{text:x,language:P.lg.slice(0,2)=='ar'?'ar':'fr'});
+ const lang=P.lg==='ar-MA'?'ary':P.lg.split('-')[0];
+ if(!['fr','ar','ary','en','es'].includes(lang)){done();toast('Voix indisponible dans cette langue.');return}
+ try{const result=await postJSON('/voice/synthesize',{text:x,language:lang});
  if(id!=P.id)return;
  const a=new Audio(result.audio_url);a.playbackRate=S.speed||1;a.volume=S.vol;AU=a;
  a.onended=()=>{if(AU===a){AU=null;done()}};
@@ -194,10 +215,65 @@ async function quit(){
 function nextL(d){if(!L.length)return toast('Aucun cours publié.');let i=L.findIndex(l=>l.id==S.cur);i=(i+d+L.length)%L.length;S.cur=L[i].id;if(S.pg!='read')go('read');else{stop();draw();scrollTo(0,0)}if(autoVoice()&&!P.on)readText()}
 function openSub(x){const m=/math/.test(x)?'ma':/arabe/.test(x)?'ar':'fr',l=L.find(z=>z.m==m);if(!l){say('Aucun cours trouvé.');return}S.cur=l.id;if(S.pg!='read')go('read');else{stop();draw()}if(autoVoice()&&!P.on)readText()}
 
-/* ---------- Commandes vocales (écoute continue pour dyslexie et malvoyance) ---------- */
+/* ---------- Commandes vocales (écoute continue pour les enfants malvoyants ou non-voyants) ---------- */
 let REC=null, recording=null, autoMicSession=null, listenRetry=null, listenRetryDelay=500, listenIssueNotified=false;
+let meterOwner=null,meterTimer=null;
+function hideMeter(owner){
+ if(!owner||owner!==meterOwner)return;
+ clearInterval(meterTimer);meterTimer=null;meterOwner=null;
+ $('#mic-strip').hidden=true;$('#mic-label').textContent='';
+ if(owner.meterContext){owner.meterContext.close().catch(()=>{});owner.meterContext=null}
+}
+function showMeter(owner,analyser){
+ hideMeter(meterOwner);
+ meterOwner=owner;
+ const strip=$('#mic-strip'),wave=$('#mic-wave'),end=$('#mic-end');
+ const manual=owner===recording;
+ $('#mic-label').textContent=manual?(S.ar?'تسجيل':'Enregistrement'):(S.ar?'أستمع':'À l’écoute');
+ end.title=manual?(S.ar?'إنهاء التسجيل وإرساله':'Terminer et transcrire'):(S.ar?'إيقاف الميكروفون':'Arrêter le micro');
+ end.setAttribute('aria-label',end.title);
+ const bars=Array.from({length:39},(_,i)=>{
+   const bar=document.createElement('i');
+   bar.style.setProperty('--ink',`hsl(${186+i*3.9} 98% ${65+Math.sin(i/38*Math.PI)*11}%)`);
+   return bar
+ });
+ wave.replaceChildren(...bars);strip.hidden=false;
+ const history=new Float32Array(20),quiet=matchMedia('(prefers-reduced-motion: reduce)');
+ const samples=analyser?new Float32Array(analyser.fftSize):null;
+ function paint(level){
+   history.copyWithin(1,0,19);history[0]=level;
+   bars.forEach((bar,i)=>{
+     const distance=Math.abs(i-19);
+     const height=quiet.matches ? (level>.12 ? .55 : .09) : .09+.91*history[distance]*(1-distance/24);
+     bar.style.transform='scaleY('+height+')';
+   })
+ }
+ // La reconnaissance native du navigateur ne fournit que des événements de parole.
+ if(!analyser){owner.signal=active=>{if(meterOwner===owner){history.fill(active ? .7 : 0);paint(history[0])}};return}
+ meterTimer=setInterval(()=>{
+   if(document.hidden)return;
+   analyser.getFloatTimeDomainData(samples);
+   let energy=0;for(const value of samples)energy+=value*value;
+   const rms=Math.sqrt(energy/samples.length);
+   paint(Math.min(1,Math.sqrt(Math.max(0,rms-.003)*6)));
+ },quiet.matches?250:45);
+}
+function manualMeter(capture,stream){
+ let analyser;
+ try{
+   const Context=window.AudioContext||window.webkitAudioContext;
+   if(Context){
+     const context=capture.meterContext=new Context();
+     analyser=context.createAnalyser();analyser.fftSize=1024;
+     context.createMediaStreamSource(stream).connect(analyser);
+     if(context.state==='suspended')context.resume().catch(()=>{});
+   }
+ }catch{analyser=null}
+ showMeter(capture,analyser);
+}
 function stopRecording(submit){
  const capture=recording;if(!capture)return;
+ hideMeter(capture);
  capture.submit=submit;
  if(capture.timer)clearTimeout(capture.timer);
  if(capture.recorder?.state==='recording'){capture.recorder.stop();return}
@@ -214,8 +290,9 @@ async function recordVoice(){
   if(recording!==capture){stream.getTracks().forEach(track=>track.stop());return}
   const recorder=new MediaRecorder(stream), chunks=[];capture.recorder=recorder;
   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  recorder.onerror=()=>{capture.submit=false;toast('Enregistrement impossible. Vérifie ton micro.')};
+  recorder.onerror=()=>{hideMeter(capture);capture.submit=false;toast('Enregistrement impossible. Vérifie ton micro.')};
   recorder.onstop=async()=>{
+   hideMeter(capture);
    clearTimeout(capture.timer);
    stream.getTracks().forEach(track=>track.stop());
    if(recording!==capture)return;
@@ -225,8 +302,9 @@ async function recordVoice(){
    finally{if(recording===capture)recording=null}
   };
   recorder.start();capture.timer=setTimeout(()=>stopRecording(true),30000);
-  toast('Micro actif. Appuie de nouveau pour transcrire.');
+  manualMeter(capture,stream);
  }catch(error){
+  hideMeter(capture);
   stream?.getTracks().forEach(track=>track.stop());
   if(recording!==capture)return;
   recording=null;S.mic=0;mi();toast('Micro indisponible. Vérifie les autorisations et le périphérique audio.');
@@ -249,6 +327,7 @@ async function transcribeAudio(blob,capture){
 }
 function stopAutoTranscription(){
  const session=autoMicSession;if(!session)return;
+ hideMeter(session);
  session.active=false;autoMicSession=null;
  if(session.timer)clearTimeout(session.timer);
  if(session.levelTimer)clearInterval(session.levelTimer);
@@ -260,7 +339,7 @@ function stopAutoTranscription(){
 }
 function monitorAutoSpeech(session){
  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
- const context=new AudioContextClass(),analyser=context.createAnalyser();
+ const context=new AudioContextClass(),analyser=context.createAnalyser();session.analyser=analyser;
  analyser.fftSize=1024;context.createMediaStreamSource(session.stream).connect(analyser);
  const samples=new Float32Array(analyser.fftSize);session.audioContext=context;session.loudSamples=0;
  session.levelTimer=setInterval(()=>{
@@ -281,13 +360,12 @@ function startAutoTranscription(){
  autoMicSession=session;S.mic=1;mi();
  navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
   if(autoMicSession!==session||!session.active){stream.getTracks().forEach(track=>track.stop());return}
-  session.stream=stream;monitorAutoSpeech(session);startAutoSegment(session);toast('Micro actif. Transcription automatique.');
+  session.stream=stream;monitorAutoSpeech(session);startAutoSegment(session);
+  if(session.recorder?.state==='recording')showMeter(session,session.analyser);
+  stream.getAudioTracks().forEach(track=>track.addEventListener('ended',()=>{if(autoMicSession===session)stopAutoTranscription()}));
  }).catch(error=>{
   if(autoMicSession!==session)return;
-  session.stream?.getTracks().forEach(track=>track.stop());
-  if(session.levelTimer)clearInterval(session.levelTimer);
-  if(session.audioContext&&session.audioContext.state!=='closed')session.audioContext.close().catch(closeError=>console.error('Fermeture de la détection audio impossible.',closeError));
-  autoMicSession=null;session.active=false;S.mic=0;mi();toast('Micro indisponible. Vérifie les autorisations et le périphérique audio.');
+  stopAutoTranscription();toast('Micro indisponible. Vérifie les autorisations et le périphérique audio.');
  });
 }
 function startAutoSegment(session){
@@ -299,6 +377,7 @@ function startAutoSegment(session){
  recorder.onerror=()=>{if(autoMicSession===session){stopAutoTranscription();toast('Enregistrement impossible. Vérifie ton micro.')}};
  recorder.onstop=()=>{
   if(session.recorder!==recorder)return;
+  if(!session.stream.active){stopAutoTranscription();return}
   session.recorder=null;if(session.timer)clearTimeout(session.timer);
   if(autoMicSession!==session||!session.active){session.stream?.getTracks().forEach(track=>track.stop());return}
   const segmentHasSpeech=session.segmentHasSpeech;
@@ -314,17 +393,22 @@ function startAutoSegment(session){
 function mi(){document.querySelectorAll('.mic').forEach(b=>{b.classList.toggle('on',!!S.mic);b.setAttribute('aria-pressed',String(!!S.mic));b.setAttribute('aria-label',S.mic?'Désactiver le micro':'Activer le micro');b.title=S.mic?'Désactiver le micro':'Activer le micro'});const d=$('#ds');if(d)d.textContent=S.mic?'🎤':''}
 function scheduleListenRetry(R){if(listenRetry||!S.mic)return;const delay=listenRetryDelay;listenRetryDelay=Math.min(listenRetryDelay*2,5000);listenRetry=setTimeout(()=>{listenRetry=null;if(S.mic&&!REC&&!recording)startListen(R)},delay)}
 function startListen(R){if(!S.mic||REC||recording)return;const r=new R();r.lang=S.ar?'ar-MA':'fr-FR';r.continuous=true;r.interimResults=false;REC=r;
+ r.onaudiostart=()=>{if(REC===r)showMeter(r,null)};
+ r.onspeechstart=()=>r.signal?.(true);r.onspeechend=()=>r.signal?.(false);
+ r.onaudioend=()=>hideMeter(r);
  r.onresult=e=>{listenRetryDelay=500;listenIssueNotified=false;for(let i=e.resultIndex;i<e.results.length;i++)if(REC===r&&e.results[i].isFinal){const text=e.results[i][0].transcript;if(S.role==='kid')onVoice(text);else send(text,1)}};
  r.onerror=e=>{if(REC!==r)return;if(['not-allowed','service-not-allowed'].includes(e.error)){S.mic=0;REC=null;toast('Micro bloqué : autorise-le dans le navigateur.');mi();return}if(!listenIssueNotified&&!['no-speech','aborted'].includes(e.error)){listenIssueNotified=true;toast('Reconnaissance interrompue. Nouvelle tentative automatique…')}};
- r.onend=()=>{if(S.mic&&REC===r){REC=null;scheduleListenRetry(R)}else mi()};
+ r.onend=()=>{hideMeter(r);if(S.mic&&REC===r){REC=null;scheduleListenRetry(R)}else mi()};
  try{r.start()}catch(e){if(REC===r)REC=null;if(e?.name==='NotAllowedError'||e?.name==='SecurityError'){S.mic=0;toast('Micro bloqué : autorise-le dans le navigateur.');mi();return}if(!listenIssueNotified){listenIssueNotified=true;toast('Reconnaissance interrompue. Nouvelle tentative automatique…')}scheduleListenRetry(R)}mi()}
-function listen(on){if(!on){if(listenRetry){clearTimeout(listenRetry);listenRetry=null}stopRecording(false);S.mic=0;const r=REC;REC=null;try{r&&r.stop()}catch(e){}mi();return}
+function listen(on){if(!on){if(listenRetry){clearTimeout(listenRetry);listenRetry=null}stopRecording(false);S.mic=0;const r=REC;hideMeter(r);REC=null;try{r&&r.stop()}catch(e){}mi();return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){toast('Micro non pris en charge : utilise Chrome ou Edge.');return}if(REC||recording)return;
  S.mic=1;listenRetryDelay=500;listenIssueNotified=false;startListen(R)}
 const QW=/^(c est quoi|qu est ce|quel|quelle|pourquoi|comment|combien|qui |ou |quand|est ce|explique|dis moi|raconte|peux tu|tu peux|que |quoi)/;
 function echo(x){if(!(P.on||Date.now()-P.t<2500))return false;const w=x.split(' '),s=new Set(nz(P.txt).split(' '));return w.length>=2&&w.filter(a=>s.has(a)).length/w.length>=.8}
 function onVoice(raw){if(S.role!='kid')return;raw=raw.replace(/^\s*(hey |dis |oh )?minou[\s,]+/i,'');const x=nz(raw);if(!x||echo(x))return;
- lastAction=Date.now();if(schoolVoice(x))return;
+ lastAction=Date.now();
+ if(/^(?:ما|ماذا|لماذا|كيف|كم|متى|اين|شنو|اشنو|علاش|كيفاش|شحال|واش|chno|3lach|kifach|ch7al|what|why|how|where|when|who|que|como|donde|pourquoi|comment|combien)(?: |$)/.test(x)){send(raw,1);return}
+ if(schoolVoice(x))return;
  if(chatCommandCandidate(raw)){send(raw,1);return}
  if(S.pg=='chat'){if(!/^(stop|arrete|retour|quitte|ferme|accueil|mes cours)/.test(x)){send(raw,1);return}}
  else if(QW.test(x)){send(raw,1);return}
@@ -340,9 +424,10 @@ function chatCommand(raw){
  if(!S.role)return null;
  const x=nz(raw.replace(/^\s*minou[\s,:]+/i,''));
  const wantsOpen=OPENING_COMMAND.test(x)||L.some(l=>nz(l.ti)==x);
- const msg=(fr,ar)=>S.ar?ar:fr;
+ const lang=commandLanguage(x);
+ const msg=(fr,ar,ary=ar)=>lang==='fr'?fr:lang==='ary'?ary:ar;
  if((/\b(ne|pas|sans)\b/.test(x)||/لا تفتح|ما تحل/.test(x))&&wantsOpen)return null;
- const openLesson=l=>{go('read',l.id);return msg('J’ouvre le cours « '+l.ti+' ».','سأفتح درس « '+l.ti+' ».')};
+ const openLesson=l=>{go('read',l.id);return msg('J’ouvre le cours « '+l.ti+' ».','سأفتح درس « '+l.ti+' ».','غادي نحل ليك درس « '+l.ti+' ».')};
  if(wantsOpen&&(/\bcours\b|\blecon\b|درس|math|francais|arabe|رياضيات/.test(x)||L.some(l=>x.includes(nz(l.ti))))){
   const ignored=new Set('le la les un une des du de d l au aux cours lecon ouvre ouvrir affiche afficher montre montrer moi peux tu s il te plait je veux voudrais aller va sur dans a minou stp'.split(' '));
   const words=s=>nz(s).split(' ').filter(w=>!ignored.has(w));
@@ -366,7 +451,7 @@ function chatCommand(raw){
  }
  return null;
 }
-function chatR(){const h=S.chat.map((m,i)=>`<div class="bub ${m.w}">${esc(m.x)}${m.w=='bot'&&!hasH('deaf')?`<button class="gh" onclick="say(clean(S.chat[${i}].x))" aria-label="Écouter">🔊</button>`:''}</div>`).join('')+(S.busy?'<div class="bub bot">…</div>':'');document.querySelectorAll('.cb').forEach(c=>{c.innerHTML=h;c.scrollTop=1e6})}
+function chatR(){const h=S.chat.map((m,i)=>`<div class="bub ${m.w}" dir="auto" lang="${esc(m.lang||lgOf(m.x))}">${esc(m.x)}${m.w=='bot'&&!hasH('deaf')?`<button class="gh" onclick="say(clean(S.chat[${i}].x),replyVoice(S.chat[${i}].lang))" aria-label="Écouter">🔊</button>`:''}</div>`).join('')+(S.busy?'<div class="bub bot">…</div>':'');document.querySelectorAll('.cb').forEach(c=>{c.innerHTML=h;c.scrollTop=1e6})}
 function dockX(){const d=$('#dock');d&&d.classList.toggle('cl',!S.dx)}
 function sendFrom(id){const i=$('#'+id);send(i.value);i.value=''}
 let chatRequest=null;
@@ -376,19 +461,19 @@ function stopChat(){
 }
 async function send(q,v){q=(q||'').trim();if(!q||S.busy)return;const rd=!hasH('deaf')&&(v||autoVoice()),tk=S.tok,pg=S.pg,cu=S.cur;let R=null;
  const command=chatCommand(q);
- if(command!==null){S.chat.push({w:'me',x:q},{w:'bot',x:command});S.dx=true;dockX();chatR();if(rd&&!(autoVoice()&&S.pg==='read'&&P.k==='t'&&P.on))say(clean(command));return}
+ if(command!==null){const lang=commandLanguage(nz(q));S.chat.push({w:'me',x:q},{w:'bot',x:command,lang});S.dx=true;dockX();chatR();if(rd&&!(autoVoice()&&S.pg==='read'&&P.k==='t'&&P.on))say(clean(command),replyVoice(lang));return}
  if(rd&&P.on&&!P.pau&&/^[td]/.test(P.k)){R={txt:P.txt,pos:P.pos,lg:P.lg,k:P.k};pause()}
  const request=new AbortController();chatRequest=request;
- S.chat.push({w:'me',x:q});S.busy=1;S.dx=true;dockX();chatR();let a;
+ S.chat.push({w:'me',x:q});S.busy=1;S.dx=true;dockX();chatR();let a,lang;
  try{const lesson=cur(),courseId=S.pg=='read'?lesson?.course_id:null;
  const history=S.chat.slice(0,-1).filter(m=>!m.error).slice(-20).map(m=>({role:m.w=='me'?'user':'assistant',text:m.x}));
- const result=await postJSON('/chat',{question:q,mode:courseId?'course':'general',language:locale(),course_id:courseId||null,history},request.signal);
- if(typeof result.answer!='string'||!result.answer.trim())throw new Error('Service IA : aucune réponse.');a=result.answer}
+ const result=await postJSON('/chat',{question:q,mode:courseId?'course':'general',course_id:courseId||null,history},request.signal);
+ if(typeof result.answer!='string'||!result.answer.trim())throw new Error('Service IA : aucune réponse.');a=result.answer;lang=result.language}
  catch(e){if(request.signal.aborted||chatRequest!==request)return;a=e.message||'Minou est indisponible pour le moment.'}
  if(request.signal.aborted||chatRequest!==request)return;
  chatRequest=null;
- S.busy=0;S.chat.push({w:'bot',x:a});chatR();
- if(rd)say(clean(a),undefined,'a',()=>{if(R&&tk==S.tok&&S.pg==pg&&S.cur==cu){P.txt=R.txt;P.pos=R.pos;P.lg=R.lg;P.k=R.k;begin(R.pos)}})}
+ S.busy=0;S.chat.push({w:'bot',x:a,lang});chatR();
+ if(rd)say(clean(a),replyVoice(lang),'a',()=>{if(R&&tk==S.tok&&S.pg==pg&&S.cur==cu){P.txt=R.txt;P.pos=R.pos;P.lg=R.lg;P.k=R.k;begin(R.pos)}})}
 
 /* ---------- Élèves, import, listes ---------- */
 async function kidLogin(){
@@ -400,7 +485,7 @@ async function kidLogin(){
 }
 function enterChild(){
  const k=K[0];if(!k)return;
- S.ar=(k.lang||'fr')!=='fr';lastPulse=lastAction=studyStart=Date.now(); S.ls=k.h.includes('dys')?2:0;S.hc=k.h.includes('blind');S.fs=S.hc?1.4:1;
+ lastPulse=lastAction=Date.now(); S.ls=k.h.includes('dys')?2:0;S.hc=k.h.includes('blind');S.fs=S.hc?1.4:1;
 
  stopAutoTranscription();listen(0);S.kid=k;S.role='kid';S.h=[];S.chat=[];S.pg='home';draw();if(autoListen())startAutoTranscription();greet()}
 let adultLoginBusy=false;
@@ -617,7 +702,7 @@ function pages(){const p=S.pg;
  if(S.role==='teacher'&&p==='planning')return planning();
  if(S.role==='teacher'&&p==='catalog')return lessonCatalog();
  if(S.role==='parent')return '<main class="wrap"><h1>'+labelRole('parent')+'</h1>'+toolsBar()+report(true)+'</main>';
- if(p=='wel')return `<div class="wrap" style="text-align:center"><h1>${esc(brand.name)}</h1>${keyWelcome()}<div class="g" style="max-width:520px;margin:auto"><button class="big or" onclick="go('kl')"><i>🧒</i>${S.ar?'الاسم والرقم':'Prénom et identifiant'}</button><button class="big mi" onclick="go('doors')"><i>👥</i>${S.ar?'فضاء الكبار':'Espace adulte'}</button></div></div>`;
+ if(p=='wel')return `<div class="wrap" style="text-align:center"><img width="96" height="96" style="object-fit:contain" src="${esc(brand.logo||'/eduvia.png')}" alt=""><h1>${esc(brand.name)}</h1>${keyWelcome()}<div class="g" style="max-width:520px;margin:auto"><button class="big or" onclick="go('kl')"><i>🧒</i>${S.ar?'الاسم والرقم':'Prénom et identifiant'}</button><button class="big mi" onclick="go('doors')"><i>👥</i>${S.ar?'فضاء الكبار':'Espace adulte'}</button></div></div>`;
  if(p=='kl')return `<div class="wrap" style="max-width:480px"><div class="c"><h2>${t('Je suis un enfant')}</h2><div class="row"><input id="kn" class="sp" placeholder="${t('Prénom')}" autocomplete="off"></div><div class="row"><input id="ki" class="sp" placeholder="${t('Identifiant')}" inputmode="numeric" onkeydown="if(event.key=='Enter')kidLogin()"></div><button class="or" onclick="kidLogin()">${t('Entrer')}</button></div></div>`;
  if(p=='pin')return `<div class="wrap" style="text-align:center"><h2>Code administrateur</h2><h1>${'•'.repeat(S.pn.length)||'—'}</h1><div class="pin">${[1,2,3,4,5,6,7,8,9,'⌫',0,'✔'].map(k=>`<button class="${k=='✔'?'mi':'gh'}" onclick="pinK('${k}')">${k}</button>`).join('')}</div><p><button class="gh" onclick="S.pn='';go('recover')">Code oublié ?</button></p></div>`;
  if(p=='recover')return `<div class="wrap" style="max-width:480px"><div class="c"><h1>Code oublié ?</h1><p>Saisis l’adresse e-mail enregistrée pour recevoir un code de récupération.</p><form onsubmit="recoverCode(event)"><label for="recovery-email">Adresse e-mail</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required style="width:100%;margin:12px 0"><button type="submit" class="mi">Recevoir le code par e-mail</button></form><p id="recovery-status" role="status"></p>
@@ -639,7 +724,7 @@ function pages(){const p=S.pg;
  return ''}
 const NB=(p,i,l)=>`<button class="${S.pg==p?'on':''}" onclick="go('${p}')"><div style="font-size:1.6em">${i}</div>${t(l)}</button>`;
 function nav(){if(S.role=='kid')return `<nav class="nav">${NB('home','🏠','Accueil')}${NB('lib','📚','Mes cours')}${NB('chat','😺','Minou')}${NB('set','⚙️','Réglages')}</nav>`;if(S.role=='teacher')return `<nav class="nav">${NB('dash','📊','Tableau')}${NB('imp','📤','Importer')}${NB('val','✅','Cours')}${NB('kids','🧒','Enfants')}${NB('set','⚙️','Réglages')}</nav>`;return ''}
-const bar=()=>`<header class="tb"><span class="brand" aria-label="${esc(brand.name)}">${brand.logo?`<img src="${esc(brand.logo)}" alt="">`:'<span class="brand-icon" aria-hidden="true">N</span>'}<span class="brand-text">${esc(brand.name)}</span></span>${S.pg!='wel'?`<button class="gh" onclick="back()">← ${t('Retour')}</button>`:''}<span class="sp"></span>${S.kid?`<span class="badge">${esc(S.kid.n)}</span>`:''}${S.pg!='wel'?`<button class="gh" onclick="quit()" aria-label="${S.ar?'الخروج إلى الصفحة الرئيسية':'Quitter et revenir à la page principale'}">${S.ar?'خروج':'Quitter'}</button>`:''}<button class="gh" onclick="S.ar=!S.ar;if(S.kid)S.kid.lang=S.ar?'ar':'fr';draw()">${S.ar?'FR':'العربية'}</button></header>`;
+const bar=()=>`<header class="tb"><span class="brand" aria-label="${esc(brand.name)}"><img src="${esc(brand.logo||'/eduvia.png')}" alt=""><span class="brand-text">${esc(brand.name)}</span></span>${S.pg!='wel'?`<button class="gh" onclick="back()">← ${t('Retour')}</button>`:''}<span class="sp"></span>${S.kid?`<span class="badge">${esc(S.kid.n)}</span>`:''}${S.pg!='wel'?`<button class="gh" onclick="quit()" aria-label="${S.ar?'الخروج إلى الصفحة الرئيسية':'Quitter et revenir à la page principale'}">${S.ar?'خروج':'Quitter'}</button>`:''}<button class="gh" onclick="S.ar=!S.ar;draw()">${S.ar?'FR':'العربية'}</button></header>`;
 function draw(){if(keyOperation)keyOperation.abort();document.body.dataset.role=S.role||'';document.body.dataset.page=S.pg;const r=document.documentElement;r.lang=S.ar?'ar':'fr';r.dir=S.ar?'rtl':'ltr';r.style.setProperty('--fs',S.fs);r.style.setProperty('--ls',S.ls);S.hc?r.setAttribute('data-hc',''):r.removeAttribute('data-hc');S.day?r.setAttribute('data-day',''):r.removeAttribute('data-day');document.body.className=H().join(' ')+(S.role=='kid'&&S.pg!='chat'?' dk':'');$('#app').innerHTML=bar()+pages()+nav();if(S.pg==='imp')pendingImports();
  const di=$('#di');if(di){di.placeholder=t('Écris à Minou…');$('#dsend').textContent=t('Envoyer');$('#dm').style.display=''}
  const stopButton=$('#minou-stop');if(stopButton)stopButton.innerHTML=stopMinouButton();dockX();chatR();mi();stat()}

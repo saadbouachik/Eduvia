@@ -42,9 +42,12 @@ vm.runInContext(`
  keyOwners=[];assert.match(pages(),/Activer ma clé/);
  for(const page of ['home','lib','read','chat','set']){S.pg=page;draw();assert(pages().length)}
  startQuiz();assert.match(pages(),/titre de ce cours/);assert(quiz.choices.length<=3&&quiz.choices.includes(quiz.lesson.ti));
- S.kid.lang='ary';assert.equal(tr('fr','ar','ary'),'ary');
- S.kid.h=['motor','dys','calm','focus'];draw();assert(autoListen());assert.match(document.body.className,/motor/);
- S.kid.h=['audioOnly'];assert(autoVoice());
+ S.ar=true;assert.equal(tr('fr','ar'),'ar');assert.equal(replyVoice('ary'),'ar-MA');
+ assert.equal(commandLanguage('ouvre les fruits'),'fr');S.ar=false;
+ assert.equal(commandLanguage('افتح الفواكه'),'ar');
+ S.kid.h=['motor','dys','calm','focus'];draw();assert(!autoListen());assert.equal(H().join(','),'dys,calm');assert(!HL.motor&&!HL.focus);
+ for(const h of [[],['motor'],['dys'],['blind','deaf']]){S.kid.h=h;assert(!autoListen())}
+ for(const h of [['blind'],['audioOnly'],['blind','dys']]){S.kid.h=h;assert(autoVoice());assert(autoListen())}
  S.kid.h=['deaf'];assert(!autoVoice());assert(!autoListen());
  S.kid.h=[];schoolVoice('cours numero deux');assert.equal(S.cur,L[1].id);
  chatCommand('ouvre les fruits');assert.equal(cur().catalog_id,'fr-fruits');

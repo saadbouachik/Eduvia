@@ -37,6 +37,36 @@ class ClassroomTests(unittest.TestCase):
         user.post("/api/account/login",json=credentials).raise_for_status()
         return user
 
+    def test_chat_language_changes_with_each_question(self):
+        from services import MockLLM
+        self.login()
+        history = []
+        with patch.object(main, 'get_llm', return_value=MockLLM()):
+            for question, expected in [('Pourquoi la pluie ?', 'fr'), ('ما لون التفاحة؟', 'ar'),
+                                       ('علاش التفاحة حمرا؟', 'ary'), ('chno hiya toufaha ?', 'ary'),
+                                       ('What is an apple?', 'en'), ('2 + 2 ?', 'en'), ('Comment ça marche ?', 'fr')]:
+                response = self.kid.post('/chat', json=dict(question=question, mode='general',
+                                                            language='fr', history=history))
+                self.assertEqual(response.status_code, 200, response.text)
+                result = response.json()
+                self.assertEqual(result['language'], expected)
+                history.extend([dict(role='user', text=question), dict(role='assistant', text=result['answer'])])
+
+    def test_retired_profiles(self):
+        import json
+        from classroom import install, read
+        from fastapi import FastAPI
+        with main.db() as conn:
+            data = read(conn)
+            data["K"][0]["h"] = ["focus", "dys", "motor"]
+            conn.execute("UPDATE classroom SET data=? WHERE id=1", (json.dumps(data),))
+        install(FastAPI(), main.db)
+        current = self.adult.get("/api/class").json()
+        self.assertEqual(current["K"][0]["h"], ["dys"])
+        current["K"][0]["h"].extend(["focus", "motor"])
+        self.adult.put("/api/class", json=current).raise_for_status()
+        self.assertEqual(self.adult.get("/api/class").json()["K"][0]["h"], ["dys"])
+
     def test_teacher_boundaries(self):
         other=self.account("teacher","another")
         self.assertEqual(other.get("/api/class").json()["K"],[])

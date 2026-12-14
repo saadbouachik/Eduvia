@@ -40,7 +40,7 @@ def site(request):
             url.scheme == "http" and url.hostname == "localhost")):
         raise HTTPException(503, "Les clés d’accès nécessitent HTTPS ou localhost.")
     if request.headers.get("origin") != origin:
-        raise HTTPException(403, f"Ouvre Nour Classe sur {origin} pour utiliser les clés d’accès.")
+        raise HTTPException(403, f"Ouvre Eduvia sur {origin} pour utiliser les clés d’accès.")
     return origin, url.hostname
 
 
@@ -93,7 +93,7 @@ def install(app, db, read, session):
                 raise HTTPException(409, "Clé déjà activée. Le professeur peut la révoquer.")
         handle = secrets.token_bytes(32)
         options = generate_registration_options(
-            rp_id=rp, rp_name="Nour Classe", user_id=handle, user_name=kid["n"],
+            rp_id=rp, rp_name="Eduvia", user_id=handle, user_name=kid["n"],
             user_display_name=kid["n"], timeout=90000,
             authenticator_selection=AuthenticatorSelectionCriteria(
                 authenticator_attachment=AuthenticatorAttachment.PLATFORM,

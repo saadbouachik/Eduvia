@@ -1,12 +1,10 @@
-let groups=[], progress={},contacts=[],letters=[],thread=null, ops=null, brand={name:'Nour Classe',logo:''};
-let reportIndex=-1, period=7, lastPulse=0, lastAction=0, studyStart=0, breakDue=false;
+let groups=[], progress={},contacts=[],letters=[],thread=null, ops=null, brand={name:'Eduvia',logo:''};
+let reportIndex=-1, period=7, lastPulse=0, lastAction=0;
 const days=['Libre','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
-const locales={fr:'Français',ar:'العربية',ary:'الدارجة'};
-const locale=()=>S.kid?.lang||(S.ar?'ar':'fr');
-const tr=(fr,ar,ary=ar)=>({fr,ar,ary})[locale()];
+const tr=(fr,ar)=>S.ar?ar:fr;
 const options=(values,selected)=>values.map(v=>`<option ${v===selected?'selected':''} value="${esc(v)}">${esc(v)}</option>`).join('');
 function schoolReset(){
-  groups=[];progress={};contacts=[];letters=[];thread=ops=null;reportIndex=-1;period=7;studyStart=0;breakDue=false;
+  groups=[];progress={};contacts=[];letters=[];thread=ops=null;reportIndex=-1;period=7;
 }
 function toolsBar(){
   const unread=contacts.reduce((n,c)=>n+c.unread,0);
@@ -15,7 +13,6 @@ function toolsBar(){
 }
 function profileFields(k,i){
   return `<div class="row"><label>Classe <select onchange="K[${i}].group=this.value;save()"><option value="">Sans classe</option>${options(groups,k.group)}</select></label>
-   <label>Langue de Minou <select onchange="K[${i}].lang=this.value;save()">${Object.entries(locales).map(([key,v])=>`<option value="${key}" ${k.lang===key?'selected':''}>${v}</option>`).join('')}</select></label>
    <button class="gh" onclick="reportIndex=${i};go('report')">Fiche individuelle</button></div>`;
 }
 async function addGroup(event){
@@ -274,8 +271,7 @@ function schoolVoice(x){
   const numbers=['un une واحد الأولى الاول الاولى 1 ١','deux اثنان جوج الثاني الثانية 2 ٢','trois ثلاثة تلاتة الثالث الثالثة 3 ٣','quatre اربعة أربعة الرابع الرابعة 4 ٤'];
   const last=x.trim().split(' ').at(-1);
   const n=/^\d+$/.test(last)?Number(last)-1:numbers.findIndex(words=>words.split(' ').includes(last));
-  if(breakDue&&/continue|reprend|كمل|تابع/.test(x))$('#study-break')?.close();
-  else if(/^(aide|aide moi|au secours|مساعدة|عاونّي|عاوني|ساعدني)$/.test(x))voiceGuide();
+  if(/^(aide|aide moi|au secours|مساعدة|عاونّي|عاوني|ساعدني)$/.test(x))voiceGuide();
   else if(/deconnexion|deconnecte|خروج/.test(x))quit();
   else if(/^(retour|رجوع|رجع)$/.test(x)){if(S.pg!=='home')back();else greet()}
   else if(/^(accueil|الرئيسية)$/.test(x)){S.h=[];S.pg='home';draw();greet()}
@@ -378,20 +374,7 @@ function pulse(){
   if(S.role!=='kid'||document.hidden){lastPulse=now;return}
   const seconds=Math.min(30,Math.floor((now-lastPulse)/1000));lastPulse=now;
   if(seconds>0&&(now-lastAction<90000||P.on&&!P.pau))postJSON('/api/activity',{seconds,lesson:S.pg==='read'?cur()?.id:null}).catch(()=>{});
-  if(hasH('focus')&&studyStart&&now-studyStart>=300000&&!breakDue){
-    const interrupted=P.on&&!P.pau?{text:P.txt,pos:P.pos,language:P.lg,key:P.k}:null;
-    breakDue=true;pause();const d=document.createElement('dialog');d.className='course-dialog';d.id='study-break';
-    if(autoVoice())say(tr('Une petite pause ? Dis continue pour reprendre.','استراحة قصيرة؟ قل تابع للمتابعة.'));
-    d.innerHTML=`<h2>${tr('Une petite pause ?','استراحة قصيرة؟')}</h2><button>${tr('Continuer','متابعة')}</button>`;
-    d.querySelector('button').onclick=()=>d.close();
-    d.onclose=()=>{
-      studyStart=Date.now();breakDue=false;d.remove();
-      if(!interrupted||S.role!=='kid')return;
-      if(autoVoice()){stop();P.txt=interrupted.text;P.lg=interrupted.language;P.k=interrupted.key;begin(interrupted.pos)}
-      else resume()
-    };
-    document.body.append(d);d.showModal()
-  }
+
 }
 if(typeof window.setInterval==='function'){
   for(const event of ['pointerdown','keydown','scroll'])document.addEventListener(event,()=>lastAction=Date.now());

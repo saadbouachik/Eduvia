@@ -2,6 +2,7 @@
 !requirements.txt
 !*.py
 !index.html
+!eduvia.png
 !classroom.js
 !school.js
 !lessons.js

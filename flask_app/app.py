@@ -1,4 +1,4 @@
-"""Nour Classe - serveur Flask.
+"""Eduvia - serveur Flask.
 
 Sert l'interface (index.html) et fournit :
   /api/chat    -> assistant Minou (Claude) ; repli sur des reponses simples sans cle API
@@ -124,10 +124,10 @@ def recover_adult_code():
             return jsonify(message=message)
         recovery_last_sent = now
     mail = EmailMessage()
-    mail["Subject"] = "Nour Classe — récupération du code adulte"
+    mail["Subject"] = "Eduvia — récupération du code adulte"
     mail["From"] = sender
     mail["To"] = recipient
-    mail.set_content(f"Bonjour,\n\nVotre code adulte Nour Classe est : {ADULT_CODE}\n\nSi vous n'avez pas demandé cet email, vous pouvez l'ignorer.\n")
+    mail.set_content(f"Bonjour,\n\nVotre code adulte Eduvia est : {ADULT_CODE}\n\nSi vous n'avez pas demandé cet email, vous pouvez l'ignorer.\n")
     try:
         port = int(os.getenv("SMTP_PORT", "587"))
         use_ssl = os.getenv("SMTP_SSL", "false").lower() == "true"

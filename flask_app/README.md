@@ -1,4 +1,4 @@
-# Nour Classe - application d'apprentissage accessible (maternelle)
+# Eduvia - application d'apprentissage accessible (maternelle)
 
 Interface web (enfants / parents-enseignants) avec :
 - cours lisibles, resume, description ECRITE (sourds) et ORALE (aveugles) des images ;

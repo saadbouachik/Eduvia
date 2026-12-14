@@ -92,6 +92,10 @@ class MockLLM:
             ],
         }
 
+    def answer_auto(self, question, context, history, style=""):
+        from llm_service import mock_chat
+        return mock_chat(question, context, history)
+
     def answer_course(self, question, context, language, style=""):
         return {
             "answer": f"[Simulé] Réponse à « {question} » d'après le cours ({len(context)} caractères lus).",
@@ -146,6 +150,9 @@ class RealLLM:
     def adapt_course(self, text, language, age):
         lesson = self._call(self.module.adapt_course, text, language, age)
         return lesson.model_dump(mode="json")
+
+    def answer_auto(self, question, context, history, style=""):
+        return self._call(self.module.answer_auto, question, context, history, style)
 
     def answer_course(self, question, context, language, style=""):
         answer = self._call(self.module.answer_course, question, context, language, style)

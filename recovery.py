@@ -41,10 +41,10 @@ def send_code(recipient, code, purpose):
     host, username, password, sender = smtp_config()
     try:
         mail = EmailMessage()
-        mail["Subject"] = f"Nour Classe — {purpose}"
+        mail["Subject"] = f"Eduvia — {purpose}"
         mail["From"] = sender
         mail["To"] = recipient
-        mail.set_content(f"Bonjour,\n\nVotre code de récupération Nour Classe est {code}.\n"
+        mail.set_content(f"Bonjour,\n\nVotre code de récupération Eduvia est {code}.\n"
                          "Ce code est valable 10 minutes pour une seule utilisation. "
                          "Ne le communiquez à personne. Si vous n’avez pas fait cette demande, ignorez ce message.")
         port = int(os.getenv("SMTP_PORT", "587"))

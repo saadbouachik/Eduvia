@@ -40,8 +40,6 @@ def teaching_style(preferences):
         "dys":"Privilégie les mots courants et les phrases courtes.",
         "deaf":"Donne les indications par écrit avec un exemple visuel simple.",
         "calm":"Utilise des étapes prévisibles, concrètes et sans métaphores.",
-        "focus":"Une seule consigne à la fois, suivie d’une courte pause.",
-        "motor":"Propose une réponse brève ou orale, sans manipulation fine."
     }
     return " ".join(rules[k] for k in rules if k in preferences)
 

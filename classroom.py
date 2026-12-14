@@ -12,15 +12,19 @@ import time
 from collections import defaultdict, deque
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Child(BaseModel):
     group: str = ""
-    lang: Literal["fr","ar","ary"] = "fr"
     id: str = Field(pattern=r"^[0-9]{3,12}$")
     n: str = Field(min_length=1, max_length=100)
     h: list[str]
+
+    @field_validator("h")
+    @classmethod
+    def active_profiles(cls, values):
+        return [value for value in values if value not in {"focus", "motor"}]
 
 
 class Slide(BaseModel):
@@ -89,6 +93,17 @@ def install(app, db):
         operations.init(conn)
         conn.commit()
         conn.execute("BEGIN IMMEDIATE")
+        workspace = read(conn)
+        changed = False
+        for child in workspace["K"]:
+            profiles = child.get("h", [])
+            if isinstance(profiles, list):
+                active = Child.active_profiles(profiles)
+                if active != profiles:
+                    child["h"] = active
+                    changed = True
+        if changed:
+            conn.execute("UPDATE classroom SET data=? WHERE id=1", (json.dumps(workspace),))
         recovery.init(conn)
         if "pin_ready" not in {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}:
             conn.execute("ALTER TABLE accounts ADD COLUMN pin_ready INTEGER NOT NULL DEFAULT 0")
@@ -105,6 +120,7 @@ def install(app, db):
     public.update(passkeys.LOGIN)
     public.update({recovery.REQUEST,recovery.VERIFY})
     recovery.install(app,db,digest)
+    public.add("/eduvia.png")
     public.add("/school.js")
     public.add("/lessons.js")
 

@@ -159,8 +159,8 @@ En cas de plusieurs correspondances, saisir le titre exact propose par Minou.
 Les questions ordinaires continuent a etre envoyees au LLM.
 Les commandes vocales d ouverture utilisent le meme mecanisme.
 
-Le micro s'active automatiquement pour les profils dyslexie, malvoyance,
-non-voyant ou motricité, sauf en mode sourd ou malentendant. Prévenir les familles
+Le micro s'active automatiquement uniquement pour les profils malvoyance
+ou non-voyant, sauf en mode sourd ou malentendant. Prévenir les familles
 et vérifier le service audio configuré. Le navigateur demande l'autorisation du micro
 si elle n'a pas encore été accordée. L'enregistrement et la transcription
 démarrent sans cliquer sur le bouton du micro, par séquences de 15 secondes
@@ -176,7 +176,8 @@ reprend automatiquement après une interruption temporaire.
    appartiennent à la classe. Les fichiers source restent sur le serveur initial.
 2. Créer un élève dans Enfants et conserver son identifiant confidentiel.
    Créer des classes dans **Classes et planning** puis choisir la classe
-   et la langue de Minou dans **Enfants**.
+   dans **Enfants**. Minou adapte sa réponse à la langue de chaque question
+   écrite ou transcrite, indépendamment de la langue des menus et du cours.
 3. Publier deux cours avec des titres différents. Quitter l’espace Professeur,
    entrer le prénom et l’identifiant de l’élève, puis ouvrir le quiz.
 4. Revenir au tableau de bord Professeur et ouvrir le bilan détaillé. Dans la
@@ -235,8 +236,8 @@ de démonstration lors de son premier accès.
   oral dépend des voix et de la transcription installées. Le surlignage et
   le défilement des sous-titres dépendent des événements de mots de la
   synthèse vocale du navigateur. Le texte du cours reste disponible.
-- Les profils adaptent la lecture, la présentation, la taille des commandes
-  ou les pauses et les consignes de réponse de Minou. Le service reçoit des
+- Les profils adaptent la lecture, la présentation
+  et les consignes de réponse de Minou. Le service reçoit des
   consignes de présentation sans les intitulés des profils.
 
 ### Bilans et messagerie

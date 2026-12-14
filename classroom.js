@@ -10,7 +10,7 @@ function speakWelcome(message){
 }
 function welcomeHelp(){
   speakWelcome(S.ar?'مرحبا بك. اضغط على زر الدخول بمفتاح المرور أو اضغط على مفتاح الإدخال، ثم اتبع تعليمات الجهاز. يمكنك أيضا اختيار الدخول بالاسم والرقم.':
-    'Bienvenue sur Nour Classe. Appuie sur Entrée ou sur le bouton Connexion par clé d’accès. Suis ensuite les instructions de ton appareil. Tu peux aussi choisir la connexion avec ton prénom et ton identifiant.');
+    'Bienvenue sur Eduvia. Appuie sur Entrée ou sur le bouton Connexion par clé d’accès. Suis ensuite les instructions de ton appareil. Tu peux aussi choisir la connexion avec ton prénom et ton identifiant.');
 }
 function keyWelcome(){
   return `<div class="key-entry">
@@ -284,7 +284,7 @@ function dashboard(){
   const all=totals(stats),waiting=L.filter(l=>!l.ok).length;
   return `<main class="wrap">
   ${toolsBar()}
-  <div class="row"><div class="sp"><small>NOUR CLASSE / ESPACE PROFESSEUR</small><h1>Tableau de bord</h1></div>
+  <div class="row"><div class="sp"><small>EDUVIA / ESPACE PROFESSEUR</small><h1>Tableau de bord</h1></div>
   <button onclick="go('catalog')">Catalogue de cours</button>
   <button onclick="go('imp')">＋ Importer un cours</button></div>
   <div class="g">${[[K.length,'Élèves','kids'],[L.length-waiting,'Cours publiés','val'],[waiting,'À relire','val'],[all.rate,'Réussite aux quiz','report']].map(([v,label,page])=>`<button class="c metric" onclick="go('${page}')"><strong>${v}</strong>${label}</button>`).join('')}</div>
