@@ -11,7 +11,7 @@ import threading
 import uuid
 from typing import Any, Optional
 
-from app.config import settings
+from backend.config import settings
 
 _lock = threading.Lock()
 

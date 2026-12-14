@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from webauthn.helpers import bytes_to_base64url as encode
 
-import classroom
+from backend import classroom
 import main
 
 ORIGIN = "http://localhost:8000"

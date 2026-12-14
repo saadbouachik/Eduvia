@@ -12,7 +12,7 @@ class ClassroomTests(unittest.TestCase):
         self.enterContext(patch.object(main, 'DB_PATH', os.path.join(folder, 'test.db')))
         self.enterContext(patch.dict(os.environ, ADULT_CODE='0932', COOKIE_SECURE='false'))
         main.init_db()
-        from classroom import install
+        from backend.classroom import install
         from fastapi import FastAPI
         install(FastAPI(), main.db)
         self.admin = self.enterContext(TestClient(main.app,client=('admin-'+self._testMethodName,1234)))
@@ -38,13 +38,13 @@ class ClassroomTests(unittest.TestCase):
         return user
 
     def test_chat_language_changes_with_each_question(self):
-        from services import MockLLM
+        from backend.services import MockLLM
         self.login()
         history = []
         with patch.object(main, 'get_llm', return_value=MockLLM()):
             for question, expected in [('Pourquoi la pluie ?', 'fr'), ('ما لون التفاحة؟', 'ar'),
                                        ('علاش التفاحة حمرا؟', 'ary'), ('chno hiya toufaha ?', 'ary'),
-                                       ('What is an apple?', 'en'), ('2 + 2 ?', 'en'), ('Comment ça marche ?', 'fr')]:
+                                       ('2 + 2 ?', 'ary'), ('What is an apple?', 'fr'), ('¿Qué es esto?', 'fr'), ('Comment ça marche ?', 'fr')]:
                 response = self.kid.post('/chat', json=dict(question=question, mode='general',
                                                             language='fr', history=history))
                 self.assertEqual(response.status_code, 200, response.text)
@@ -54,7 +54,7 @@ class ClassroomTests(unittest.TestCase):
 
     def test_retired_profiles(self):
         import json
-        from classroom import install, read
+        from backend.classroom import install, read
         from fastapi import FastAPI
         with main.db() as conn:
             data = read(conn)
@@ -85,7 +85,7 @@ class ClassroomTests(unittest.TestCase):
         from io import BytesIO
         from pathlib import Path
         from docx import Document
-        from errors import AIUnavailableError
+        from backend.errors import AIUnavailableError
         main.init_adaptations_table()
         file=BytesIO()
         document=Document()
@@ -114,8 +114,8 @@ class ClassroomTests(unittest.TestCase):
         client=self.enterContext(TestClient(main.app,client=("recover",1234)))
         self.enterContext(patch.dict(os.environ,SMTP_HOST="smtp.gmail.com",SMTP_USERNAME="sender@gmail.com",
                                      SMTP_PASSWORD="x"*16,SMTP_SSL="false",SMTP_PORT="587",SMTP_FROM=""))
-        smtp=self.enterContext(patch("recovery.smtplib.SMTP")).return_value.__enter__.return_value
-        self.enterContext(patch("recovery.secrets.randbelow",side_effect=[111111,222222]))
+        smtp=self.enterContext(patch("backend.recovery.smtplib.SMTP")).return_value.__enter__.return_value
+        self.enterContext(patch("backend.recovery.secrets.randbelow",side_effect=[111111,222222]))
         for role,name,email,code,session in [
                 ("teacher","prof","prof.test@gmail.com","111111",self.adult),
                 ("parent","family","family@gmail.com","222222",parent)]:
@@ -160,8 +160,8 @@ class ClassroomTests(unittest.TestCase):
     def test_gmail_changes(self):
         identity=dict(username="prof",role="teacher")
         client=self.enterContext(TestClient(main.app,client=("changes",1234)))
-        self.enterContext(patch("recovery.smtp_config"))
-        send=self.enterContext(patch("recovery.send_code"))
+        self.enterContext(patch("backend.recovery.smtp_config"))
+        send=self.enterContext(patch("backend.recovery.send_code"))
         request="/api/account/recover"
         for name,role in [("missing","teacher"),("prof","parent")]:
             self.assertEqual(client.post(request,json=dict(username=name,role=role)).json(),{"ok":True})
@@ -246,7 +246,7 @@ class ClassroomTests(unittest.TestCase):
 
     def test_operations(self):
         from pathlib import Path
-        import operations
+        from backend import operations
         root=Path(main.DB_PATH).parent
         (root/"storage").mkdir()
         self.assertEqual(self.adult.get("/api/operations").status_code,403)
@@ -265,7 +265,7 @@ class ClassroomTests(unittest.TestCase):
             self.assertEqual(len(list((root/"backups").iterdir())),1)
 
     def test_ai(self):
-        with patch.dict(os.environ,USE_MOCK_LLM="false"),patch("school.generated") as generate:
+        with patch.dict(os.environ,USE_MOCK_LLM="false"),patch("backend.school.generated") as generate:
             generate.return_value='{"prompt":"Q","choices":["A","B"],"correct":1,"explanation":"B"}'
             self.assertEqual(self.adult.post("/api/generate",json={"id":1}).json()["correct"],1)
             generate.return_value='{"text":"Exemple"}'
@@ -320,7 +320,7 @@ class ClassroomTests(unittest.TestCase):
         self.assertEqual(parent.get('/api/class').status_code,401)
 
     def test_legacy_sessions(self):
-        from classroom import install
+        from backend.classroom import install
         from fastapi import FastAPI
         with main.db() as conn:
             conn.executescript("""

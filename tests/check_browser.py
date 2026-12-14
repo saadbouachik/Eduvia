@@ -104,7 +104,11 @@ def check(root):
             const output=sourceContext.createMediaStreamDestination();
             volumeNode.connect(output);return output.stream;
           };
-          transcribeAudio=async()=>{};
+          window.originalTranscribe=transcribeAudio;
+          window.transcriptions=[];
+          transcribeAudio=async(blob,capture)=>{
+            if(capture.submit&&blob.size)transcriptions.push(performance.now());
+          };
         }""")
         child.locator(".sl").first.wait_for()
         child.locator(".wrap .mic").first.click()
@@ -112,19 +116,57 @@ def check(root):
         child.evaluate("async()=>{await sourceContext.resume();volumeNode.gain.value=.2}")
         child.wait_for_function("document.querySelector('#mic-wave i:nth-child(20)').getBoundingClientRect().height>15")
         assert child.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        child.wait_for_function("recording?.segmentHasSpeech")
         child.evaluate("volumeNode.gain.value=0")
         child.wait_for_function("document.querySelector('#mic-wave i:nth-child(20)').getBoundingClientRect().height<5")
-        child.locator("#mic-end").click()
+        child.wait_for_timeout(1100)
+        assert child.evaluate("transcriptions.length===0 && !!recording")
+        child.evaluate("volumeNode.gain.value=.2")
+        child.wait_for_function("recording?.loudSamples>=3")
+        child.evaluate("()=>{volumeNode.gain.value=0;window.lastSound=recording.lastVoice}")
+        child.wait_for_function("transcriptions.length===1")
+        assert child.evaluate("transcriptions[0]-lastSound>=2000")
         child.locator("#mic-strip").wait_for(state="hidden")
         child.wait_for_function("recording===null")
         assert child.evaluate("()=>{S.kid.h.push('dys');startAutoTranscription();S.kid.h.pop();return !autoMicSession&&!S.mic}")
         child.evaluate("()=>{S.kid.h.push('blind');startAutoTranscription()}")
         child.locator("#mic-strip").wait_for()
+        child.wait_for_timeout(2200)
+        assert child.evaluate("transcriptions.length===1")
+        child.evaluate("volumeNode.gain.value=.2")
+        child.wait_for_function("autoMicSession.segmentHasSpeech")
+        child.evaluate("()=>{volumeNode.gain.value=0;window.lastSound=autoMicSession.lastVoice}")
+        child.wait_for_function("transcriptions.length===2")
+        assert child.evaluate("transcriptions[1]-lastSound>=2000 && autoMicSession.recorder.state==='recording'")
         child.evaluate("volumeNode.gain.value=.2")
         child.wait_for_function("document.querySelector('#mic-wave i:nth-child(20)').getBoundingClientRect().height>15")
         child.locator("#mic-end").click()
         child.locator("#mic-strip").wait_for(state="hidden")
-        child.evaluate("()=>{S.kid.h.pop();sourceContext.close()}")
+        child.evaluate("""()=>{
+          S.kid.h.pop();
+          transcribeAudio=originalTranscribe;
+          window.originalFetch=window.fetch;
+          window.fetch=(url,opts)=>url==='/voice/transcribe'?Response.json({transcript:'Pourquoi la pluie ?'}):
+            url==='/chat'?Response.json({answer:'Les nuages donnent de la pluie.',language:'fr'}):originalFetch(url,opts);
+          window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+          speechSynthesis.getVoices=()=>[{lang:'fr-FR'}];
+          speechSynthesis.speak=u=>window.reply=u;
+        }""")
+        for automatic in (False, True):
+            child.evaluate("""automatic=>{
+              window.reply=null;
+              if(automatic){S.kid.h.push('blind');startAutoTranscription()}else recordVoice();
+            }""",automatic)
+            child.wait_for_function("(autoMicSession||recording)?.segmentHasSpeech")
+            child.evaluate("volumeNode.gain.value=0")
+            child.wait_for_function("!!window.reply && !!releaseVoiceTurn",timeout=6000)
+            assert child.evaluate("!autoMicSession?.recorder && recording?.recorder?.state!=='recording'")
+            child.evaluate("reply.onend()")
+            child.wait_for_function("(autoMicSession||recording)?.recorder?.state==='recording'")
+            child.locator("#mic-end").click()
+            child.wait_for_function("!recording&&!autoMicSession")
+            child.evaluate("volumeNode.gain.value=.2")
+        child.evaluate("()=>{S.kid.h.pop();S.dx=false;dockX();window.fetch=originalFetch;sourceContext.close()}")
         child.evaluate("""() => {
           window.spoken=[];
           window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
@@ -153,14 +195,14 @@ def check(root):
         child.get_by_text("1. Le brocoli",exact=True).click()
         child.get_by_text("Le brocoli a une tige",exact=False).wait_for()
         from unittest.mock import patch
-        from services import MockLLM
+        from backend.services import MockLLM
         with patch.object(main,"get_llm",return_value=MockLLM()):
             languages=child.evaluate("""async()=>{
                 for(const q of ['Pourquoi la pluie ?', 'ما لون التفاحة؟', 'chno hiya toufaha ?', 'What is an apple?'])
                     await send(q,0);
                 return S.chat.filter(m=>m.w==='bot').slice(-4).map(m=>m.lang)
             }""")
-            assert languages==['fr','ar','ary','en'], languages
+            assert languages==['fr','ar','ary','fr'], languages
         parent=login("Parent","parent1")
         parent.set_viewport_size({"width":390,"height":844})
         parent.get_by_text("30 jours",exact=True).click()
@@ -188,7 +230,7 @@ def check(root):
         management.locator('[name="recovery_email"]').fill("updated.test@gmail.com")
         management.get_by_role("button",name="Enregistrer",exact=True).click()
         management.get_by_text("Gmail de récupération · updated.test@gmail.com",exact=True).wait_for()
-        with patch("recovery.smtp_config"),patch("recovery.send_code") as mail:
+        with patch("backend.recovery.smtp_config"),patch("backend.recovery.send_code") as mail:
             reset=page_for()
             reset.get_by_text("Espace adulte",exact=False).first.click()
             reset.get_by_text("Parent",exact=True).click()
@@ -223,7 +265,7 @@ def check(root):
             assert second.locator('#catalog input:disabled').count()==16
             from io import BytesIO
             from docx import Document
-            from errors import AIUnavailableError
+            from backend.errors import AIUnavailableError
             source=Document()
             source.add_paragraph("Un exercice. "*1300+"Dernière partie.")
             file=BytesIO()

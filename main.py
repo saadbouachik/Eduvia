@@ -3,7 +3,7 @@ import io
 import os
 import secrets
 import shutil
-import recovery
+from backend import recovery
 import sqlite3
 import time
 import uuid
@@ -18,26 +18,27 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from extraction import EXTRACTORS, SIGNATURES
+from backend.extraction import EXTRACTORS, SIGNATURES
 import json
 import logging
 import re
 
 from fastapi import Request
 from fastapi.responses import FileResponse, RedirectResponse
-from passkeys import configured_origin
+from backend.passkeys import configured_origin
 
-from services import get_audio, get_llm
-from errors import AIUnavailableError, InvalidServiceResponseError, RateLimitedError
-from schemas import ChatTurn, all_allowed_actions, intent_for_action
+from backend.services import get_audio, get_llm
+from backend.errors import AIUnavailableError, InvalidServiceResponseError, RateLimitedError
+from backend.schemas import ChatTurn, all_allowed_actions, intent_for_action
 
+FRONTEND = Path(__file__).resolve().parent / "frontend"
 MAX_UPLOAD_MB = 20
 DATA_DIR = Path(os.getenv("NOUR_DATA_DIR", "."))
 STORAGE = DATA_DIR / "storage"
 STORAGE.mkdir(parents=True, exist_ok=True)
 DB_PATH = str(DATA_DIR / "courses.db")
 
-import operations
+from backend import operations
 app = FastAPI(title="Assistant IA - Accessibilité des cours",lifespan=operations.lifespan)
 
 @app.get("/", include_in_schema=False)
@@ -48,23 +49,23 @@ def frontend(request: Request):
         local = "http://localhost" if port == 80 else f"http://localhost:{port}"
         if configured_origin() == local:
             return RedirectResponse(local + "/", status_code=307)
-    return FileResponse(Path(__file__).resolve().parent / "index.html")
+    return FileResponse(FRONTEND / "index.html")
 
 @app.get("/classroom.js", include_in_schema=False)
 def classroom_script():
-    return FileResponse(Path(__file__).with_name("classroom.js"), media_type="text/javascript")
+    return FileResponse(FRONTEND / "classroom.js", media_type="text/javascript")
 
 @app.get("/eduvia.png", include_in_schema=False)
 def platform_logo():
-    return FileResponse(Path(__file__).with_name("eduvia.png"), media_type="image/png")
+    return FileResponse(FRONTEND / "eduvia.png", media_type="image/png")
 
 @app.get("/school.js", include_in_schema=False)
 def school_script():
-    return FileResponse(Path(__file__).with_name("school.js"), media_type="text/javascript")
+    return FileResponse(FRONTEND / "school.js", media_type="text/javascript")
 
 @app.get("/lessons.js", include_in_schema=False)
 def lessons_script():
-    return FileResponse(Path(__file__).with_name("lessons.js"), media_type="text/javascript")
+    return FileResponse(FRONTEND / "lessons.js", media_type="text/javascript")
 
 
 # ---------- Format d'erreur unique pour toute l'API ----------
@@ -161,7 +162,7 @@ def init_db():
 
 init_db()
 
-from classroom import install
+from backend.classroom import install
 session = install(app, db)
 
 
@@ -191,7 +192,7 @@ class ChatRequest(BaseModel):
 
 class SynthesizeRequest(BaseModel):
     text: str
-    language: Literal["fr", "ar", "ary", "en", "es"]
+    language: Literal["fr", "ar", "ary"]
 
 
 class CommandRequest(BaseModel):
@@ -484,7 +485,7 @@ def adapt_course(course_id: str, body: AdaptRequest):
         return json.loads(saved["lesson"])
 
     # Réutiliser les parties traitées si le quota a interrompu un document long.
-    from llm_service import chunk_text, MAX_CHUNKS
+    from backend.llm_service import chunk_text, MAX_CHUNKS
     chunks = chunk_text(row["text"], size=9000)
     if not chunks or len(chunks) > MAX_CHUNKS:
         raise HTTPException(413, "Document incompatible avec l’adaptation IA. Importe le texte sans IA.")
@@ -528,7 +529,7 @@ def adapt_course(course_id: str, body: AdaptRequest):
 
 @app.post("/chat")
 def chat(body: ChatRequest, request: Request):
-    from school import teaching_style
+    from backend.school import teaching_style
     style=teaching_style(getattr(request.state,"preferences",[]))
     if body.mode == "course" and body.course_id not in request.state.allowed:
         raise HTTPException(403, "Cours non publié.")

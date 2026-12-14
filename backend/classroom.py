@@ -1,10 +1,10 @@
 """Single-class workspace and server-side access control."""
 import json
 import hashlib
-import passkeys
-import school
-import operations
-import recovery
+from backend import passkeys
+from backend import school
+from backend import operations
+from backend import recovery
 from typing import Literal
 import os
 import secrets

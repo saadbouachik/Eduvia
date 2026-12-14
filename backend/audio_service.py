@@ -16,10 +16,10 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.config import settings
+from backend.config import settings
 
 VOICES = {"fr": "fr-FR-DeniseNeural", "ar": "ar-SA-ZariyahNeural",
-          "ary": "ar-MA-MounaNeural", "en": "en-US-JennyNeural", "es": "es-ES-ElviraNeural"}
+          "ary": "ar-MA-MounaNeural"}
 MAX_TTS_CHARS = 3000
 
 
@@ -91,6 +91,8 @@ def transcribe(audio: bytes, language: str = "fr", filename: str = "audio.webm")
     form = {"model": model}
     if language != "auto":
         form["language"] = language
+    elif "whisper" in model.lower():
+        form["prompt"] = "Français, العربية الفصحى، الدارجة المغربية. Bonjour, ما هو الدرس؟ شنو هو الدرس؟"
     try:
         response = httpx.post(
             f"{base_url}/audio/transcriptions",

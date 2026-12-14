@@ -1,10 +1,10 @@
 *
 !requirements.txt
-!*.py
-!index.html
-!eduvia.png
-!classroom.js
-!school.js
-!lessons.js
+!main.py
+!backup.py
+!backend/
+!backend/*.py
+!frontend/
+!frontend/*
 !prompts/
 !prompts/**

@@ -17,12 +17,12 @@ from pydantic import BaseModel, Field
 # Permet d'importer llm_service, audio_service et schemas situés à la racine de backend/.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import audio_service  # noqa: E402
-import llm_service  # noqa: E402
+from backend import audio_service  # noqa: E402
+from backend import llm_service  # noqa: E402
 from app import storage  # noqa: E402
-from app.config import settings  # noqa: E402
+from backend.config import settings  # noqa: E402
 from app.extraction import ALLOWED_EXTENSIONS, ExtractionError, extract_text  # noqa: E402
-from schemas import ChatMode, ChatTurn, Command, Language, Lesson  # noqa: E402
+from backend.schemas import ChatMode, ChatTurn, Command, Language, Lesson  # noqa: E402
 
 app = FastAPI(title="Assistant IA pour l'accessibilité des cours", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])

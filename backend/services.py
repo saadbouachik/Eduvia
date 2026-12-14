@@ -16,10 +16,10 @@ import wave
 
 from dotenv import load_dotenv
 
-from errors import AIUnavailableError, InvalidServiceResponseError, RateLimitedError, ServiceUnavailableError
-from schemas import intent_for_action
+from backend.errors import AIUnavailableError, InvalidServiceResponseError, RateLimitedError, ServiceUnavailableError
+from backend.schemas import intent_for_action
 
-ENV_PATH = Path(__file__).resolve().parent / ".env"
+ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(ENV_PATH)
 
 USE_MOCK_LLM = os.getenv("USE_MOCK_LLM", "true").lower() == "true"
@@ -93,7 +93,7 @@ class MockLLM:
         }
 
     def answer_auto(self, question, context, history, style=""):
-        from llm_service import mock_chat
+        from backend.llm_service import mock_chat
         return mock_chat(question, context, history)
 
     def answer_course(self, question, context, language, style=""):
@@ -133,7 +133,7 @@ class RealLLM:
     """Adaptateur autour de llm_service.py (objets Pydantic et texte brut)."""
 
     def __init__(self):
-        import llm_service  # le module de la personne IA
+        from backend import llm_service  # le module de la personne IA
         self.module = llm_service
 
     def _call(self, function, *args):
@@ -177,7 +177,7 @@ class RealAudio:
     """Adaptateur autour de audio_service.py (tuples et AudioError)."""
 
     def __init__(self):
-        import audio_service  # le module audio
+        from backend import audio_service  # le module audio
         self.module = audio_service
 
     def synthesize(self, text, language, speed=1.0):
@@ -204,7 +204,7 @@ def get_llm():
     # Relire les paramètres locaux : uvicorn ne surveille pas les fichiers .env.
     # Le module LLM lit les mêmes variables via settings à chaque appel.
     load_dotenv(ENV_PATH, override=True)
-    from app.config import settings
+    from backend.config import settings
     return MockLLM() if settings.use_mocks else RealLLM()
 
 

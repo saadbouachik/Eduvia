@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
-from app.config import settings
+from backend.config import settings
 from backup import backup
 
 usage = contextvars.ContextVar("usage", default=None)
@@ -118,7 +118,7 @@ def install(app,db):
 
     @app.get("/api/operations")
     def monitor():
-        from services import USE_MOCK_AUDIO
+        from backend.services import USE_MOCK_AUDIO
         with db() as conn:
             def records(where,limit=25):
                 return [dict(row) for row in conn.execute(

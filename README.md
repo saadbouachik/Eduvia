@@ -1,4 +1,4 @@
-# Backend - Assistant IA pour l'accessibilité des cours
+# Eduvia — plateforme d’apprentissage accessible
 
 API FastAPI : import de documents (PDF, Word, PowerPoint), bibliothèque de cours,
 adaptation, chat, voix et commandes.
@@ -12,13 +12,24 @@ adaptation, chat, voix et commandes.
 
 Documentation interactive : http://localhost:8000/docs
 
-## Fichiers
+## Organisation du projet
 
-- main.py : les endpoints de l'API
-- extraction.py : lecture des PDF, Word et PowerPoint
-- services.py : services IA et audio (simulés tant que USE_MOCKS = True)
+Lancer les commandes depuis la racine du dépôt.
 
-## Brancher les vrais modules
+| Emplacement | Rôle |
+| --- | --- |
+| `app.py` et `main.py` | Lanceur local et API FastAPI principale |
+| `backend/` | Configuration, comptes, classes, extraction de documents, IA et audio |
+| `frontend/` | Interface HTML, scripts JavaScript, catalogue de cours et logo |
+| `prompts/v1/` | Instructions utilisées par Minou |
+| `tests/` | Tests Python, JavaScript et parcours Chrome |
+| `scripts/` | Essai manuel du service IA avec `python -m scripts.essai_simple` |
+| `backup.py` | Sauvegarde locale de la base et des fichiers |
+| `app/` et `flask_app/` | Variantes FastAPI et Flask distinctes du serveur principal |
+
+La configuration locale reste dans `.env`. Par défaut, les données restent dans
+`courses.db` et `storage/` à la racine. La variable `NOUR_DATA_DIR` permet de
+choisir un autre répertoire de données.
 
 ## Configuration (.env)
 
@@ -30,7 +41,7 @@ Copier .env.example vers .env (ce fichier n'est jamais envoyé sur GitHub).
 ## Interface web
 
 Lancer `python app.py` (ou `uvicorn main:app --reload`), puis ouvrir
-http://localhost:8000 dans le navigateur. Le frontend `index.html` est servi
+http://localhost:8000 dans le navigateur. Le frontend `frontend/index.html` est servi
 par FastAPI : ne pas ouvrir directement le fichier HTML.
 
 L'interface appelle `/courses` puis `/courses/{id}/adapt` pour importer un
@@ -164,7 +175,12 @@ ou non-voyant, sauf en mode sourd ou malentendant. Prévenir les familles
 et vérifier le service audio configuré. Le navigateur demande l'autorisation du micro
 si elle n'a pas encore été accordée. L'enregistrement et la transcription
 démarrent sans cliquer sur le bouton du micro, par séquences de 15 secondes
-maximum interrompues en cas de silence après une phrase.
+maximum. En écoute automatique comme en enregistrement manuel, la transcription
+se lance après deux secondes de silence suivant une prise de parole détectée.
+Le mode manuel garde une limite de 30 secondes et permet un envoi anticipé.
+Après une question vocale, l’enregistrement reprend à la fin de la réponse
+de Minou. En mode manuel, le bouton de fin de capture termine la conversation
+et envoie la parole déjà détectée sans relancer le micro.
 Les séquences silencieuses ne sont pas envoyées au service de transcription.
 Si la reconnaissance vocale du navigateur est utilisée en remplacement, elle
 reprend automatiquement après une interruption temporaire.
@@ -178,6 +194,8 @@ reprend automatiquement après une interruption temporaire.
    Créer des classes dans **Classes et planning** puis choisir la classe
    dans **Enfants**. Minou adapte sa réponse à la langue de chaque question
    écrite ou transcrite, indépendamment de la langue des menus et du cours.
+   Les langues proposées sont le français, l’arabe standard et la darija marocaine.
+   Pour une question dans une autre langue, Minou répond en français.
 3. Publier deux cours avec des titres différents. Quitter l’espace Professeur,
    entrer le prénom et l’identifiant de l’élève, puis ouvrir le quiz.
 4. Revenir au tableau de bord Professeur et ouvrir le bilan détaillé. Dans la
@@ -306,9 +324,9 @@ Protéger ces copies qui contiennent des données personnelles. Conserver
 séparément le fichier .env. Pour restaurer, serveur arrêté, préserver une
 copie des données actuelles puis replacer courses.db et storage ensemble.
 
-Exécuter `python -m unittest test_classroom test_passkeys -v` et `node test_ui.cjs`.
+Exécuter `python -m unittest discover -s tests -v` et `node tests/test_ui.cjs`.
 Le second test génère le HTML avec un DOM simulé.
-Avec Chrome et Playwright installés, `python check_browser.py` vérifie les
+Avec Chrome et Playwright installés, `python -m tests.check_browser` vérifie les
 principaux parcours sur une base temporaire et avec des requêtes locales.
 
 ## Docker local

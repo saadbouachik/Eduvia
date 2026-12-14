@@ -5,9 +5,10 @@ const element={style:{setProperty:noop},dataset:{},classList:{toggle:noop},setAt
 const context=vm.createContext({assert,structuredClone,atob,btoa,window:{addEventListener:noop},localStorage:{},
  document:{body:element,documentElement:element,querySelector:()=>element,querySelectorAll:()=>[],addEventListener:noop},
  speechSynthesis:{getVoices:()=>[],cancel:noop,resume:noop},scrollTo:noop});
-const html=fs.readFileSync('index.html','utf8');
+const read=file=>fs.readFileSync(require('node:path').join(__dirname,'..','frontend',file),'utf8');
+const html=read('index.html');
 for(const [_,file,code] of html.matchAll(/<script(?: src="\/(.*?)")?>([\s\S]*?)<\/script>/g)){
- vm.runInContext(file?fs.readFileSync(file,'utf8'):code,context);
+ vm.runInContext(file?read(file):code,context);
 }
 vm.runInContext(`
  assert.match(pages(),/Espace adulte/);

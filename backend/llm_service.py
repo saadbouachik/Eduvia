@@ -1,7 +1,7 @@
 """Module IA (Personne 1) : adaptation de cours, questions/réponses, interprétation d'intentions.
 
 Appelable sans Flutter ni FastAPI :
-    import llm_service
+    from backend import llm_service
     llm_service.adapt_course("Les nombres de 1 à 10", "fr", 6)
 
 Sans clé OpenRouter (ou USE_MOCKS=true), les fonctions retournent des réponses simulées
@@ -19,11 +19,11 @@ from typing import Optional
 import httpx
 from pydantic import ValidationError
 
-from app.config import settings
-from schemas import ChatTurn, Command, Lesson, Summary, all_allowed_actions, intent_for_action
+from backend.config import settings
+from backend.schemas import ChatTurn, Command, Lesson, Summary, all_allowed_actions, intent_for_action
 
 PROMPT_VERSION = "v1"
-PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
+PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 MAX_CONTEXT_CHARS = 12000  # limite les données envoyées au fournisseur
 RETRY_STATUSES = (429, 503)
 MAX_RETRIES = 2
@@ -134,7 +134,7 @@ def _chat(messages: list[dict], json_mode: bool = False, timeout: float = 60.0) 
     try:
         payload = r.json()
         content = payload["choices"][0]["message"]["content"]
-        from operations import count
+        from backend.operations import count
         count(payload)
     except (KeyError, IndexError, ValueError, TypeError) as e:
         raise LLMError("Réponse inattendue du service IA.") from e
@@ -334,14 +334,9 @@ def mock_chat(question, context, history):
         lang = "fr"
     elif re.search(r"[\u0621-\u064a]", text):
         lang = "ar"
-    elif words.intersection("what why how where who can hello which when please".split()):
-        lang = "en"
-    elif "¿" in text or words.intersection("hola qué cómo dónde".split()):
-        lang = "es"
     else:
         lang = "fr"
-    answer = {"en":"[Simulation] This is a sample answer.", "es":"[Simulación] Esta es una respuesta de ejemplo."}.get(lang)
-    return {"answer": answer or _mock_answer(question,context or "",lang,context is not None),
+    return {"answer": _mock_answer(question,context or "",lang,context is not None),
             "language":lang,"uncertain":False}
 
 
@@ -364,7 +359,9 @@ def answer_auto(question, context, history, style=""):
         data = _extract_json(raw)
         lang = data["language"].strip().lower()
         answer = data["answer"].strip()
-        if not answer or not re.fullmatch(r"[a-z]{2}|ary", lang):
+        if lang not in {"fr", "ar", "ary"}:
+            return {"language":"fr","answer":"Pose-moi ta question en français, en arabe ou en darija.","uncertain":True}
+        if not answer:
             raise ValueError("Format invalide")
         return {"language":lang,"answer":answer,"uncertain":data.get("uncertain") is True}
     except (AttributeError,TypeError,ValueError,KeyError) as error:
