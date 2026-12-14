@@ -188,6 +188,7 @@ function back(){if(!S.h.length||['home','dash'].includes(S.pg))return quit();sto
 async function quit(){
  if(pending)await saving;
  try{await postJSON('/api/logout',{})}catch(e){toast(e.message);return}
+ importJob?.abort();importJob=null;subjectByDocument.clear();S.importSubject='fr';
  schoolReset();S.ar=false; keyOwners=[];directory=editing=null;K=[];L=[];stats=[];quiz=null;S.imp=0;S.err='';S.q='';S.f='all';S.fs=1;S.ls=0;S.hc=false;S.speed=1;
  stopChat();stopAutoTranscription();listen(0);closeCourse();S.role=S.kid=null;S.h=[];S.pg='wel';S.chat=[];S.busy=0;S.pn='';S.cur=null;S.dx=false;draw();scrollTo(0,0);const title=$('#app h1');if(title){title.setAttribute('tabindex','-1');title.focus()}}
 function nextL(d){if(!L.length)return toast('Aucun cours publié.');let i=L.findIndex(l=>l.id==S.cur);i=(i+d+L.length)%L.length;S.cur=L[i].id;if(S.pg!='read')go('read');else{stop();draw();scrollTo(0,0)}if(autoVoice()&&!P.on)readText()}
@@ -510,16 +511,91 @@ async function deleteCourse(){
   if(courseEditId===lesson.id)closeCourse();draw();toast('Cours supprimé.');
  }catch(e){toast(e.message)}finally{button.disabled=false}
 }
-async function doImp(f){if(S.imp===1||!f)return;const e=f.name.split('.').pop().toLowerCase();S.err='';
- if(!['pdf','docx','pptx'].includes(e)){S.err='Format non pris en charge (PDF, DOCX ou PPTX).';draw();return}if(f.size>20e6){S.err='Fichier trop volumineux (20 Mo max).';draw();return}
- const m=$('#im').value,fd=new FormData();fd.append('file',f);fd.append('language',m=='ar'?'ar':'fr');S.imp=1;draw();
- try{const uploaded=await api('/courses',{method:'POST',body:fd});
- if(uploaded.status!='ready')throw new Error('Aucun texte exploitable dans ce document.');
- const language=m=='ar'?'ar':'fr';
- const lesson=await postJSON('/courses/'+encodeURIComponent(uploaded.course_id)+'/adapt',{language,age_range:'3-6'});
- const slides=lesson.sections.map(section=>({e:'\u{1F4C4}',t:[section.heading,section.explanation,...(section.examples||[]),...(section.activities||[])].filter(Boolean).join(' '),d:section.image_alt||(section.image_descriptions||[]).join(' ')}));
- if(S.role!='teacher')return;L.push({id:Date.now(),course_id:uploaded.course_id,l:language,m,ti:lesson.title||f.name,em:'\u{1F4C4}',ok:0,r:lesson.sections.map(section=>section.explanation).join(' '),sl:slides});S.imp=await save()?2:0;
- }catch(x){S.err=x.message||'Import impossible (serveur injoignable).';S.imp=0}draw()}
+let importJob=null, subjectByDocument=new Map();
+function subjectOptions(selected){
+ return ['fr','ar','ma'].map(m=>`<option value="${m}" ${m===selected?'selected':''}>${t(SUB[m])}</option>`).join('')
+}
+function importPage(){
+ const busy=S.imp===1;
+ return `<main class="wrap"><h1>${t('Importer')}</h1>
+ <section class="c"><p>PDF · Word (.docx) · PowerPoint (.pptx) · 20 Mo maximum</p>
+ <div class="row"><label>Matière <select id="im">${subjectOptions(S.importSubject||'fr')}</select></label>
+ <label><input type="checkbox" id="local-import"> Extraire le texte sans IA</label>
+ <input type="file" id="fi" hidden accept=".pdf,.docx,.pptx" onchange="doImp(this.files[0])">
+ <button class="or" ${busy?'disabled':''} onclick="$('#fi').click()">Choisir un fichier</button></div></section>
+ ${busy?'<div class="c" role="status">Import en cours… Les documents longs sont traités en plusieurs parties.</div>':''}
+ ${S.imp===2?`<section class="c" role="status">${S.rawImport?'Texte extrait sans adaptation IA. Vérifie le résumé et les parties.':'Cours adapté.'} Brouillon enregistré.
+ <button class="mi" onclick="S.imp=0;go('val')">Relire le cours</button></section>`:''}
+ ${S.err?`<div class="c" role="alert">${esc(S.err)}</div>`:''}
+ ${busy?'':'<div id="pending-imports"></div>'}</main>`
+}
+async function pendingImports(){
+ const box=$('#pending-imports');
+ if(!box||S.role!=='teacher')return;
+ try{
+  const files=(await api('/courses')).filter(f=>f.status==='ready'&&!L.some(l=>l.course_id===f.course_id));
+  if(!box.isConnected||!files.length)return;
+  box.innerHTML='<h2>Imports à terminer</h2><p>Le fichier est déjà enregistré. Reprends son adaptation ou crée un brouillon avec le texte original.</p>'+
+   files.map((file,i)=>`<section class="c"><b>${esc(file.title)}</b>
+    <div class="row"><label>Matière <select>${subjectOptions(subjectByDocument.get(file.course_id)||file.language)}</select></label>
+    <button data-index="${i}">Réessayer avec l’IA</button>
+    <button class="gh" data-index="${i}" data-local>Créer un brouillon sans IA</button></div></section>`).join('');
+  box.querySelectorAll('button').forEach(button=>button.onclick=()=>runImport(
+    files[button.dataset.index],button.closest('section').querySelector('select').value,button.hasAttribute('data-local')))
+ }catch(e){box.textContent='Liste des imports indisponible. '+e.message}
+}
+function doImp(f){
+ if(!f||S.imp===1)return;
+ if(!/\.(pdf|docx|pptx)$/i.test(f.name)||f.size>20*1024*1024){toast('Choisis un PDF, DOCX ou PPTX de 20 Mo maximum.');return}
+ runImport(null,$('#im').value,$('#local-import').checked,f)
+}
+function rawDraft(file){
+ const text=file.extracted_text.trim(),sl=[];
+ let offset=0;
+ while(offset<text.length){
+  let end=Math.min(offset+1400,text.length);
+  if(end<text.length){
+   const cut=Math.max(text.lastIndexOf('\n',end),text.lastIndexOf('. ',end-1),text.lastIndexOf(' ',end));
+   if(cut>offset+700)end=cut+1;
+  }
+  const part=text.slice(offset,end).trim();
+  if(part)sl.push({e:'📄',t:part,d:''});
+  offset=end;
+ }
+ return {ti:file.title.replace(/\.[^.]+$/,''),r:text.slice(0,320)+(text.length>320?'…':''),sl}
+}
+async function runImport(file,m,local,upload){
+ if(S.role!=='teacher'||importJob)return;
+ const job=importJob=new AbortController(),signal=job.signal;
+ const language=m==='ar'?'ar':'fr';
+ S.importSubject=m;S.imp=1;S.err='';draw();
+ try{
+  if(!file){
+   const fd=new FormData();fd.append('file',upload);fd.append('language',language);
+   file=await api('/courses',{method:'POST',body:fd,signal});
+   file.title=upload.name;
+  }
+  if(file.status!=='ready')throw Error('Aucun texte exploitable. Pour un document scanné, utilise une version avec reconnaissance de texte.');
+  subjectByDocument.set(file.course_id,m);
+  const path='/courses/'+encodeURIComponent(file.course_id);
+  let draft;
+  if(local)draft=rawDraft(file.extracted_text?file:await api(path,{signal}));
+  else{
+   const lesson=await postJSON(path+'/adapt',{language,age_range:'3-6'},signal);
+   draft={ti:lesson.title||file.title,r:lesson.sections.map(s=>s.explanation).join(' '),
+    sl:lesson.sections.map(s=>({e:'📄',t:[s.heading,s.explanation,...(s.examples||[]),...(s.activities||[])].filter(Boolean).join(' '),d:s.image_alt||(s.image_descriptions||[]).join(' ')}))};
+  }
+  if(job!==importJob||L.some(l=>l.course_id===file.course_id))return;
+  const entry={...draft,id:Date.now(),course_id:file.course_id,l:language,m,em:'📄',ok:false};
+  L.push(entry);
+  if(!await save()){L=L.filter(l=>l!==entry);throw Error('Brouillon non enregistré. Le fichier reste disponible.')}
+  S.rawImport=local;S.imp=2;subjectByDocument.delete(file.course_id)
+ }catch(e){
+  if(job===importJob){S.err=(file?.status==='ready'&&!local?'Fichier enregistré. Adaptation interrompue. ':'')+e.message;S.imp=0}
+ }finally{
+  if(job===importJob){importJob=null;if(S.pg==='imp')draw()}
+ }
+}
 
 function listH(){const q=nz(S.q);return L.filter(l=>(S.f=='all'||l.m==S.f)&&nz(l.ti).includes(q)).map(l=>`<button class="lc" style="border-radius:24px" onclick="go('read',${l.id})"><span style="font-size:3em">${esc(l.em)}</span><b dir="${l.l=='ar'?'rtl':'ltr'}">${esc(l.ti)}</b><span><span class="badge">${SI[l.m]} ${t(SUB[l.m])}</span> <span class="st ${l.ok?'ok':'no'}">${l.ok?'✔':t('Non relu')}</span></span></button>`).join('')||`<p>${t('Aucun cours trouvé')}</p>`}
 
@@ -557,14 +633,14 @@ function pages(){const p=S.pg;
  if(p=='chat')return `<div class="wrap"><div class="row"><span style="font-size:2.6em">😺</span><h1 class="sp">Minou</h1></div><div id="cb" class="c cb minou-chat"></div><div class="row"><input id="ci" class="sp" placeholder="${t('Écris à Minou…')}" onkeydown="if(event.key=='Enter'){send(this.value);this.value=''}"><button onclick="const i=$('#ci');send(i.value);i.value=''">${t('Envoyer')}</button>${stopMinouButton()}<button class="gh mic" onclick="recordVoice()" aria-label="Micro">🎤</button></div></div>`;
  if(p=='set')return `<div class="wrap"><h1>${t('Réglages')}</h1>${keySettings()}<div class="c"><label class="row">Vitesse de lecture <input type="range" min=".5" max="1.5" step=".1" value="${S.speed||1}" oninput="S.speed=+this.value"></label><label class="row">Taille du texte <input type="range" min="1" max="1.6" step=".2" value="${S.fs}" class="sp" oninput="S.fs=+this.value;document.documentElement.style.setProperty('--fs',S.fs)"></label><label class="row">Espacement <input type="range" min="0" max="3" step="1" value="${S.ls}" class="sp" oninput="S.ls=+this.value;document.documentElement.style.setProperty('--ls',S.ls)"></label><label class="row"><input type="checkbox" ${S.hc?'checked':''} onchange="S.hc=this.checked;draw()"> Contraste élevé</label><label class="row"><input type="checkbox" ${S.day?'checked':''} onchange="S.day=this.checked;localStorage.theme=S.day?"light":"dark";draw()"> ☀️ Mode jour (fond blanc)</label></div>${adultCodeSettings()}</div>`;
  if(p=='dash')return dashboard();if(p=='report')return '<main class=wrap>'+report(true)+'</main>';if(p=='quiz')return exercise();
- if(p=='imp')return `<div class="wrap"><h1>${t('Importer')}</h1><div class="c" style="text-align:center"><p>PDF · Word (.docx) · PowerPoint (.pptx)</p><label>Matière <select id="im">${['fr','ar','ma'].map(m=>`<option value="${m}">${t(SUB[m])}</option>`).join('')}</select></label><br><br><input type="file" id="fi" hidden accept=".pdf,.docx,.pptx" onchange="doImp(this.files[0])"><button class="or" onclick="$('#fi').click()">📄 Choisir un fichier</button></div>${S.imp==1?'<div class="c">⏳ Adaptation du cours en cours…</div>':''}${S.imp==2?`<div class="c">✨ Cours adapté et ajouté. <button class="mi" onclick="S.imp=0;go('val')">${t('Cours')}</button></div>`:''}${S.err?`<div class="c" style="border-color:var(--pk)">⚠️ ${esc(S.err)}</div>`:''}</div>`;
+ if(p==='imp')return importPage();
  if(p=='val')return `<div class="wrap"><h1>${t('Cours')}</h1><div class="row"><button onclick="go(\'catalog\')">Catalogue de cours</button><button class="gh" onclick="go(\'planning\')">Affecter les cours</button></div><p>Sélectionne un cours pour le consulter, le modifier, le valider ou le supprimer.</p><div class="g">${L.map((l,i)=>`<button class="lc" style="border-radius:24px" onclick="openCourse(${i})" aria-haspopup="dialog"><span style="font-size:2.5em">${esc(l.em)}</span><b>${esc(l.ti)}</b><span class="badge">${t(SUB[l.m])}</span><span class="st ${l.ok?'ok':'no'}">${l.ok?'✔ Relu':t('Non relu')}</span><small>Ouvrir le cours</small></button>`).join('')||'<p>Aucun cours pour le moment. Importe un cours pour commencer.</p>'}</div></div>`;
  if(p=='kids')return `<div class="wrap"><h1>${t('Enfants')}</h1><button class="gh" onclick="go(\'planning\')">Classes et planning</button><div class="c"><h3>➕ ${t('Ajouter')}</h3><div class="row"><input id="an" class="sp" placeholder="${t('Prénom')}"><input id="ai" value="${nid()}" style="width:110px" aria-label="${t('Identifiant')}"><div id="ah">${handicapFields({h:[]})}</div><button class="mi" onclick="addK()">${t('Ajouter')}</button></div></div>${K.map((k,i)=>`<div class="c row"><b class="sp">${esc(k.n)} · ID ${esc(k.id)}</b>${profileFields(k,i)}${handicapFields(k,i)}${keyOwners.includes(k.id)?`<button class="gh" onclick="revokeKey(${i})">Révoquer la clé d’accès</button>`:''}<button class="pk" onclick="delK(${i})">${t('Retirer')}</button></div>`).join('')}</div>`;
  return ''}
 const NB=(p,i,l)=>`<button class="${S.pg==p?'on':''}" onclick="go('${p}')"><div style="font-size:1.6em">${i}</div>${t(l)}</button>`;
 function nav(){if(S.role=='kid')return `<nav class="nav">${NB('home','🏠','Accueil')}${NB('lib','📚','Mes cours')}${NB('chat','😺','Minou')}${NB('set','⚙️','Réglages')}</nav>`;if(S.role=='teacher')return `<nav class="nav">${NB('dash','📊','Tableau')}${NB('imp','📤','Importer')}${NB('val','✅','Cours')}${NB('kids','🧒','Enfants')}${NB('set','⚙️','Réglages')}</nav>`;return ''}
 const bar=()=>`<header class="tb"><span class="brand" aria-label="${esc(brand.name)}">${brand.logo?`<img src="${esc(brand.logo)}" alt="">`:'<span class="brand-icon" aria-hidden="true">N</span>'}<span class="brand-text">${esc(brand.name)}</span></span>${S.pg!='wel'?`<button class="gh" onclick="back()">← ${t('Retour')}</button>`:''}<span class="sp"></span>${S.kid?`<span class="badge">${esc(S.kid.n)}</span>`:''}${S.pg!='wel'?`<button class="gh" onclick="quit()" aria-label="${S.ar?'الخروج إلى الصفحة الرئيسية':'Quitter et revenir à la page principale'}">${S.ar?'خروج':'Quitter'}</button>`:''}<button class="gh" onclick="S.ar=!S.ar;if(S.kid)S.kid.lang=S.ar?'ar':'fr';draw()">${S.ar?'FR':'العربية'}</button></header>`;
-function draw(){if(keyOperation)keyOperation.abort();document.body.dataset.role=S.role||'';document.body.dataset.page=S.pg;const r=document.documentElement;r.lang=S.ar?'ar':'fr';r.dir=S.ar?'rtl':'ltr';r.style.setProperty('--fs',S.fs);r.style.setProperty('--ls',S.ls);S.hc?r.setAttribute('data-hc',''):r.removeAttribute('data-hc');S.day?r.setAttribute('data-day',''):r.removeAttribute('data-day');document.body.className=H().join(' ')+(S.role=='kid'&&S.pg!='chat'?' dk':'');$('#app').innerHTML=bar()+pages()+nav();
+function draw(){if(keyOperation)keyOperation.abort();document.body.dataset.role=S.role||'';document.body.dataset.page=S.pg;const r=document.documentElement;r.lang=S.ar?'ar':'fr';r.dir=S.ar?'rtl':'ltr';r.style.setProperty('--fs',S.fs);r.style.setProperty('--ls',S.ls);S.hc?r.setAttribute('data-hc',''):r.removeAttribute('data-hc');S.day?r.setAttribute('data-day',''):r.removeAttribute('data-day');document.body.className=H().join(' ')+(S.role=='kid'&&S.pg!='chat'?' dk':'');$('#app').innerHTML=bar()+pages()+nav();if(S.pg==='imp')pendingImports();
  const di=$('#di');if(di){di.placeholder=t('Écris à Minou…');$('#dsend').textContent=t('Envoyer');$('#dm').style.display=''}
  const stopButton=$('#minou-stop');if(stopButton)stopButton.innerHTML=stopMinouButton();dockX();chatR();mi();stat()}
 $('#dock').innerHTML=`<div class="row" style="margin:0 0 6px"><b class="sp">😺 Minou <small id="ds"></small></b><button class="gh tg" onclick="S.dx=!S.dx;dockX()" aria-label="Agrandir ou réduire">▲▼</button><button class="gh" onclick="go('chat')" aria-label="Ouvrir Minou en grand">⤢</button></div><div class="cb dcb" aria-live="polite"></div><div class="row" style="margin:6px 0 0"><input id="di" class="sp" onkeydown="if(event.key=='Enter')sendFrom('di')"><button id="dsend" onclick="sendFrom('di')"></button><span id="minou-stop">${stopMinouButton()}</span><button class="gh mic" id="dm" onclick="recordVoice()" aria-label="Micro">🎤</button></div>`;

@@ -126,7 +126,7 @@ function studentReport(k,i){
     return `<p>${c.done?'✓ Terminé':'À terminer'} · ${esc(c.ti)} ${r&&r.total>r.wins?`<strong> · À revoir (${r.total-r.wins} erreur(s))</strong>`:''}</p>`
   }).join('')||'Aucun cours affecté.'}
   <div class="row"><button class="gh" onclick="askAdvice(this,${i})">Conseil pédagogique IA</button>
-  <button onclick="printOne(${i})">Imprimer / PDF</button></div><p role="status" class="advice"></p></article>`
+  ${S.role==='teacher'?`<button onclick="printOne(${i})">Imprimer / PDF</button>`:''}</div><p role="status" class="advice"></p></article>`
 }
 function reports(){
   return `<div class="row tools"><button class="${period===7?'':'gh'}" onclick="period=7;draw()">7 jours</button><button class="${period===30?'':'gh'}" onclick="period=30;draw()">30 jours</button>
@@ -134,6 +134,7 @@ function reports(){
     ${K.map((k,i)=>reportIndex===-1||reportIndex===i?studentReport(k,i):'').join('')||'<p>Aucun élève lié.</p>'}`
 }
 function printOne(i){
+  if(S.role!=='teacher')return;
   const old=reportIndex;reportIndex=i;draw();window.print();reportIndex=old;draw();
 }
 async function askAdvice(button,i){

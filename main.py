@@ -3,14 +3,12 @@ import io
 import os
 import secrets
 import shutil
-import smtplib
-import ssl
+import recovery
 import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from email.message import EmailMessage
 from pathlib import Path
 from threading import Lock
 from typing import Literal, Optional
@@ -30,7 +28,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from passkeys import configured_origin
 
 from services import get_audio, get_llm
-from errors import InvalidServiceResponseError, RateLimitedError
+from errors import AIUnavailableError, InvalidServiceResponseError, RateLimitedError
 from schemas import ChatTurn, all_allowed_actions, intent_for_action
 
 MAX_UPLOAD_MB = 20
@@ -266,17 +264,9 @@ def change_adult_code(data: AdultCodeChangeRequest):
 def recover_adult_code(data: AdultRecoveryRequest):
     global recovery_last_attempt, recovery_challenge
     recipient = os.getenv("ADULT_RECOVERY_EMAIL", "").strip()
-    host = os.getenv("SMTP_HOST", "").strip()
-    username = os.getenv("SMTP_USERNAME", "").strip()
-    password = os.getenv("SMTP_PASSWORD", "")
-    sender = os.getenv("SMTP_FROM", "").strip() or username
-    if host.casefold() == "smtp.gmail.com":
-        # Google affiche le mot de passe d'application par groupes de quatre.
-        password = "".join(password.split())
-        if not username or len(password) != 16:
-            raise HTTPException(503, "Configure le compte Gmail et son mot de passe d’application Google à 16 caractères.")
-    if not all((recipient, host, sender)) or (username and not password):
-        raise HTTPException(503, "La récupération par e-mail doit être configurée par le responsable.")
+    recovery.smtp_config()
+    if not recipient:
+        raise HTTPException(503, "Configure l’adresse de récupération administrateur.")
 
     recovery_id = secrets.token_hex(16)
     response = {"recovery_id": recovery_id}
@@ -290,29 +280,7 @@ def recover_adult_code(data: AdultRecoveryRequest):
         recovery_last_attempt = now
 
     code = f"{secrets.randbelow(1_000_000):06d}"
-    try:
-        mail = EmailMessage()
-        mail["Subject"] = "Nour Classe — récupération de l’accès administrateur"
-        mail["From"] = sender
-        mail["To"] = recipient
-        mail.set_content(f"Bonjour,\n\nVotre code de récupération Nour Classe est : {code}\n"
-                         "Ce code est valable 10 minutes et peut être utilisé une seule fois.\n")
-        port = int(os.getenv("SMTP_PORT", "587"))
-        context = ssl.create_default_context()
-        use_ssl = os.getenv("SMTP_SSL", "false").strip().lower() == "true"
-        client = (
-            smtplib.SMTP_SSL(host, port, timeout=15, context=context)
-            if use_ssl else smtplib.SMTP(host, port, timeout=15)
-        )
-        with client as smtp:
-            if not use_ssl:
-                smtp.starttls(context=context)
-            if username:
-                smtp.login(username, password)
-            smtp.send_message(mail)
-    except (OSError, smtplib.SMTPException, ValueError) as error:
-        logging.error("Échec de l'envoi de l'e-mail de récupération adulte (%s).", type(error).__name__)
-        raise HTTPException(503, "Envoi impossible pour le moment. Réessaie plus tard.")
+    recovery.send_code(recipient, code, "récupération de l’accès administrateur")
     with recovery_lock:
         if recovery_last_attempt == now:
             recovery_challenge = (recovery_id, code, time.monotonic() + 600, 5)
@@ -441,6 +409,9 @@ AUDIO_EXTENSIONS = {"audio/wav": ".wav", "audio/mpeg": ".mp3", "audio/ogg": ".og
 def init_adaptations_table():
     """Table qui garde les leçons adaptées (pour ne pas rappeler l'IA pour rien)."""
     with db() as conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS adaptation_parts(
+            course_id TEXT, language TEXT, age_range TEXT, part TEXT, lesson TEXT,
+            PRIMARY KEY(course_id,language,age_range,part))""")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS adaptations (
@@ -472,6 +443,8 @@ def call_service(get_service, method: str, *args):
         raise HTTPException(status_code=429, detail="Trop de demandes en ce moment. Réessaie dans une minute.")
     except InvalidServiceResponseError:
         raise HTTPException(status_code=502, detail="L'assistant a renvoyé une réponse invalide.")
+    except AIUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception:
         logging.exception("Erreur dans un service IA/audio")
         raise HTTPException(status_code=503, detail="Le service est momentanément indisponible. Réessaie dans un instant.")
@@ -481,6 +454,7 @@ def delete_course(course_id: str):
     find_course(course_id)  # renvoie une erreur 404 si le cours n'existe pas
     with db() as conn:
         conn.execute("DELETE FROM adaptations WHERE course_id = ?", (course_id,))
+        conn.execute("DELETE FROM adaptation_parts WHERE course_id = ?", (course_id,))
         conn.execute("DELETE FROM courses WHERE id = ?", (course_id,))
         conn.execute("DELETE FROM documents WHERE id = ?", (course_id,))
     shutil.rmtree(STORAGE / course_id, ignore_errors=True)
@@ -505,12 +479,35 @@ def adapt_course(course_id: str, body: AdaptRequest):
     if saved:
         return json.loads(saved["lesson"])
 
-    # 2. Sinon, on demande à l'IA
-    result = call_service(get_llm, "adapt_course", row["text"], body.language, age_from_range(body.age_range))
+    # Réutiliser les parties traitées si le quota a interrompu un document long.
+    from llm_service import chunk_text, MAX_CHUNKS
+    chunks = chunk_text(row["text"], size=9000)
+    if not chunks or len(chunks) > MAX_CHUNKS:
+        raise HTTPException(413, "Document incompatible avec l’adaptation IA. Importe le texte sans IA.")
+    parts = []
+    for chunk in chunks:
+        key = (course_id, body.language, body.age_range, hashlib.sha256(chunk.encode()).hexdigest())
+        with db() as conn:
+            cached = conn.execute("""SELECT lesson FROM adaptation_parts
+                WHERE course_id=? AND language=? AND age_range=? AND part=?""", key).fetchone()
+        if cached:
+            parts.append(json.loads(cached["lesson"]))
+            continue
+        part = call_service(get_llm, "adapt_course", chunk, body.language, age_from_range(body.age_range))
+        if not isinstance(part, dict) or not part.get("sections"):
+            raise HTTPException(502, "Aucune partie exploitable reçue du modèle IA.")
+        parts.append(part)
+        if len(chunks)>1:
+            with db() as conn:
+                conn.execute("INSERT OR REPLACE INTO adaptation_parts VALUES(?,?,?,?,?)",
+                             (*key, json.dumps(part, ensure_ascii=False)))
+    result = {**parts[0], "sections": [section for part in parts for section in part["sections"]]}
     lesson = {"course_id": course_id, "language": body.language, "age_range": body.age_range, **result}
 
     # 3. On garde la leçon dans la base
     with db() as conn:
+        conn.execute("DELETE FROM adaptation_parts WHERE course_id=? AND language=? AND age_range=?",
+                     (course_id,body.language,body.age_range))
         conn.execute(
             "INSERT OR REPLACE INTO adaptations (course_id, language, age_range, lesson, created_at) "
             "VALUES (?, ?, ?, ?, ?)",

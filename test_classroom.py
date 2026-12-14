@@ -19,8 +19,8 @@ class ClassroomTests(unittest.TestCase):
         self.adult = self.enterContext(TestClient(main.app, client=(self._testMethodName, 1234)))
         self.kid = self.enterContext(TestClient(main.app))
         self.assertEqual(self.admin.post('/api/adult/login', json={'code':'0932'}).status_code, 200)
-        teacher = dict(role='teacher', username='prof', password='test-only-123')
-        self.assertEqual(self.admin.post('/api/accounts', json=teacher).status_code, 200)
+        teacher = dict(role='teacher', username='prof', password='0163')
+        self.assertEqual(self.admin.post('/api/accounts', json={**teacher,'recovery_email':'prof.test@gmail.com'}).status_code, 200)
         self.assertEqual(self.adult.post('/api/account/login', json=teacher).status_code, 200)
         lesson = dict(ti='Test', l='fr', m='fr', em='', r='Résumé', sl=[])
         self.data = dict(revision=0, K=[dict(n='Lina', id='1234', h=[]),dict(n='Ali', id='321', h=[])],
@@ -32,8 +32,8 @@ class ClassroomTests(unittest.TestCase):
 
     def account(self, role, name, children=None):
         user = self.enterContext(TestClient(main.app,client=(name+self._testMethodName,1234)))
-        credentials = dict(username=name,role=role,password="testing-account-123")
-        self.admin.post("/api/accounts",json={**credentials,"children":children or []}).raise_for_status()
+        credentials = dict(username=name,role=role,password="0746")
+        self.admin.post("/api/accounts",json={**credentials,"children":children or [],"recovery_email":name+"@gmail.com"}).raise_for_status()
         user.post("/api/account/login",json=credentials).raise_for_status()
         return user
 
@@ -50,6 +50,109 @@ class ClassroomTests(unittest.TestCase):
         self.assertEqual(other.post("/chat",json=dict(question="test",mode="course",
             language="fr",course_id="sample")).status_code,403)
         self.assertEqual(other.delete("/courses/sample").status_code,403)
+
+    def test_resume_long_import(self):
+        from io import BytesIO
+        from pathlib import Path
+        from docx import Document
+        from errors import AIUnavailableError
+        main.init_adaptations_table()
+        file=BytesIO()
+        document=Document()
+        document.add_paragraph("Un exercice. "*1300+"Dernière partie.")
+        document.save(file)
+        with patch.object(main,"STORAGE",Path(main.DB_PATH).parent):
+            upload=self.adult.post("/courses",files={"file":("long.docx",file.getvalue())})
+            upload.raise_for_status()
+            path="/courses/"+upload.json()["course_id"]+"/adapt"
+            part={"title":"Cours","sections":[{"explanation":"Début"}]}
+            end={"title":"Cours","sections":[{"explanation":"Fin"}]}
+            with patch.object(main,"get_llm") as llm:
+                adapt=llm.return_value.adapt_course
+                adapt.side_effect=[part,AIUnavailableError("Impossible de joindre le service IA."),end]
+                failed=self.adult.post(path,json={"language":"fr"})
+                self.assertEqual(failed.status_code,503)
+                self.assertIn("Impossible de joindre",failed.json()["error"]["message"])
+                self.assertTrue(adapt.call_args.args[0].endswith("Dernière partie."))
+                retry=self.adult.post(path,json={"language":"fr"})
+                self.assertEqual([s["explanation"] for s in retry.json()["sections"]],["Début","Fin"])
+                self.assertEqual(self.adult.post(path,json={"language":"fr"}).json(),retry.json())
+                self.assertEqual(adapt.call_count,3)
+
+    def test_recover_accounts(self):
+        parent=self.account("parent","family",["1234"])
+        client=self.enterContext(TestClient(main.app,client=("recover",1234)))
+        self.enterContext(patch.dict(os.environ,SMTP_HOST="smtp.gmail.com",SMTP_USERNAME="sender@gmail.com",
+                                     SMTP_PASSWORD="x"*16,SMTP_SSL="false",SMTP_PORT="587",SMTP_FROM=""))
+        smtp=self.enterContext(patch("recovery.smtplib.SMTP")).return_value.__enter__.return_value
+        self.enterContext(patch("recovery.secrets.randbelow",side_effect=[111111,222222]))
+        for role,name,email,code,session in [
+                ("teacher","prof","prof.test@gmail.com","111111",self.adult),
+                ("parent","family","family@gmail.com","222222",parent)]:
+            identity=dict(role=role,username=name)
+            reply=client.post("/api/account/recover",json={**identity,"email":"ignored@gmail.com"})
+            self.assertEqual(reply.json(),{"ok":True})
+            mail=smtp.send_message.call_args.args[0]
+            self.assertEqual(mail["To"],email)
+            self.assertIn(code,mail.get_content())
+            body=dict(**identity,code=code,new_password="0123")
+            client.post("/api/account/recover/verify",json=body).raise_for_status()
+            self.assertEqual(session.get("/api/class").status_code,401)
+            self.assertEqual(client.post("/api/account/recover/verify",json=body).status_code,401)
+            client.post("/api/account/login",json=dict(**identity,password=body["new_password"])).raise_for_status()
+            self.assertEqual(client.get("/api/accounts").status_code,403)
+
+    def test_four_digit_codes(self):
+        client=self.enterContext(TestClient(main.app,client=("codes",1234)))
+        identity=dict(username="prof",role="teacher")
+        for invalid in ("123", "12345", "ab12", " 123", "old-password"):
+            body=dict(**identity,password=invalid)
+            self.assertEqual(self.admin.put("/api/accounts",json=body).status_code,422)
+            self.assertEqual(client.post("/api/account/login",json=body).status_code,422)
+            reset=dict(**identity,code="123456",new_password=invalid)
+            self.assertEqual(client.post("/api/account/recover/verify",json=reset).status_code,422)
+        client.post("/api/account/login",json=dict(**identity,password="0163")).raise_for_status()
+        with main.db() as conn:
+            conn.execute("UPDATE accounts SET pin_ready=0 WHERE username='prof'")
+        self.assertEqual(client.post("/api/account/login",json=dict(**identity,password="0163")).status_code,401)
+        self.admin.put("/api/accounts",json=dict(**identity,password="0007")).raise_for_status()
+        client.post("/api/account/login",json=dict(**identity,password="0007")).raise_for_status()
+
+    def test_pin_limit(self):
+        client=self.enterContext(TestClient(main.app,client=("rate",1234)))
+        identity=dict(username="prof",role="teacher")
+        for _ in range(5):
+            self.assertEqual(client.post("/api/account/login",json=dict(**identity,password="9999")).status_code,401)
+        self.assertEqual(client.post("/api/account/login",json=dict(**identity,password="0163")).status_code,429)
+        self.admin.put("/api/accounts",json=dict(**identity,password="0125")).raise_for_status()
+        client.post("/api/account/login",json=dict(**identity,password="0125")).raise_for_status()
+
+    def test_gmail_changes(self):
+        identity=dict(username="prof",role="teacher")
+        client=self.enterContext(TestClient(main.app,client=("changes",1234)))
+        self.enterContext(patch("recovery.smtp_config"))
+        send=self.enterContext(patch("recovery.send_code"))
+        request="/api/account/recover"
+        for name,role in [("missing","teacher"),("prof","parent")]:
+            self.assertEqual(client.post(request,json=dict(username=name,role=role)).json(),{"ok":True})
+        send.assert_not_called()
+        client.post(request,json=identity).raise_for_status()
+        code=send.call_args.args[1]
+        client.post(request,json=identity).raise_for_status()
+        send.assert_called_once()
+        for address in ("", "test", "test@gmail.com.example.org"):
+            self.assertEqual(self.admin.put("/api/accounts",json=dict(**identity,recovery_email=address)).status_code,422)
+        self.admin.put("/api/accounts",json=dict(**identity,recovery_email="New.Mail@gmail.com")).raise_for_status()
+        body=dict(**identity,code=code,new_password="0123")
+        self.assertEqual(client.post(request+"/verify",json=body).status_code,401)
+        client.post(request,json=identity).raise_for_status()
+        self.assertEqual(send.call_args.args[0],"new.mail@gmail.com")
+        actual=send.call_args.args[1]
+        body["code"]="000001" if actual=="000000" else "000000"
+        for _ in range(5):
+            self.assertEqual(client.post(request+"/verify",json=body).status_code,401)
+        body["code"]=actual
+        self.assertEqual(client.post(request+"/verify",json=body).status_code,401)
 
     def test_assignment_after_revocation(self):
         other=self.account("teacher","another")
@@ -159,16 +262,16 @@ class ClassroomTests(unittest.TestCase):
         self.assertEqual(self.adult.post('/api/adult/change-code',json={}).status_code,403)
         self.assertEqual(self.adult.get('/courses').status_code,200)
         self.assertEqual(self.kid.post('/api/account/login',json=dict(
-            username='prof',role='parent',password='test-only-123')).status_code,401)
+            username='prof',role='parent',password='0163')).status_code,401)
         directory=self.admin.get('/api/accounts').json()
-        self.assertEqual(directory['accounts'],[dict(username='prof',role='teacher',children=[])])
+        self.assertEqual(directory['accounts'],[dict(username='prof',role='teacher',children=[],recovery_email='prof.test@gmail.com',pin_ready=1)])
         self.assertNotIn('h', directory['children'][0])
 
     def test_family(self):
         parent=self.enterContext(TestClient(main.app))
-        login=dict(role='parent',username='family',password='test-only-456')
-        self.assertEqual(self.admin.post('/api/accounts',json={**login,'children':['999']}).status_code,422)
-        self.assertEqual(self.admin.post('/api/accounts',json={**login,'children':['1234']}).status_code,200)
+        login=dict(role='parent',username='family',password='5813')
+        self.assertEqual(self.admin.post('/api/accounts',json={**login,'recovery_email':'family@gmail.com','children':['999']}).status_code,422)
+        self.assertEqual(self.admin.post('/api/accounts',json={**login,'recovery_email':'family@gmail.com','children':['1234']}).status_code,200)
         self.assertEqual(parent.post('/api/account/login',json=login).status_code,200)
         with main.db() as conn:
             conn.executemany("INSERT INTO results VALUES(?,1,1,1)", [('1234',),('321',)])

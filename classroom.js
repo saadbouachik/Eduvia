@@ -116,10 +116,55 @@ function accountForm(role){
   return `<main class="wrap access"><form class="c" onsubmit="loginAccount(event,'${role}')">
     <h1>${labelRole(role)}</h1>
     <label>${t('Identifiant')}<input name="username" required autocomplete="username" dir="ltr" maxlength="80"></label>
-    <label>${S.ar?'كلمة المرور':'Mot de passe'}<input type="password" name="password" required autocomplete="current-password" maxlength="128"></label>
+    <label>${S.ar?'كلمة المرور (4 أرقام)':'Mot de passe (4 chiffres)'}<input type="password" name="password" required autocomplete="current-password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4"></label>
     <p role="alert"></p><button type="submit">${t('Entrer')}</button>
-    <p><small>${S.ar?'للحصول على حساب أو تغيير كلمة المرور، اتصل بالإدارة.':'Pour obtenir un compte ou réinitialiser ton mot de passe, contacte l’administration.'}</small></p>
-  </form></main>`;
+  </form>
+  <p><small>${S.ar?'إذا كان لديك رمز قديم، استعمل خيار نسيت كلمة المرور أو اتصل بالإدارة.':'Ancien mot de passe ? Utilise « Mot de passe oublié ? » ou contacte l’administration pour définir ton code à 4 chiffres.'}</small></p>
+  <details class="c"><summary>${S.ar?'نسيت كلمة المرور؟':'Mot de passe oublié ?'}</summary>
+    <form onsubmit="requestPassword(event,'${role}')">
+      <p>${S.ar?'سنرسل الرمز إلى عنوان Gmail المسجل لدى الإدارة.':'Le code sera envoyé au Gmail enregistré par l’administration pour ce compte.'}</p>
+      <label>${t('Identifiant')}<input name="recovery_username" required autocomplete="username" dir="ltr" minlength="3" maxlength="80" oninput="this.form.nextElementSibling.hidden=true"></label>
+      <button type="submit" class="gh">${S.ar?'إرسال الرمز':'Recevoir un code'}</button>
+      <p role="status"></p>
+    </form>
+    <form hidden onsubmit="resetPassword(event,'${role}')">
+      <label>${S.ar?'رمز من ستة أرقام':'Code à 6 chiffres'}<input name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
+      <label>${S.ar?'كلمة مرور جديدة، 4 أرقام':'Nouveau mot de passe (4 chiffres)'}<input name="new_password" type="password" required autocomplete="new-password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4"></label>
+      <label>${S.ar?'تأكيد كلمة المرور':'Confirmer le mot de passe'}<input name="confirm" type="password" required autocomplete="new-password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4"></label>
+      <button type="submit">${S.ar?'حفظ':'Enregistrer le nouveau mot de passe'}</button>
+      <p role="alert"></p>
+    </form>
+  </details></main>`;
+}
+
+async function requestPassword(event,role){
+  event.preventDefault();
+  const form=event.currentTarget,next=form.nextElementSibling,button=form.querySelector('button'),status=form.querySelector('p[role]');
+  const username=form.elements.recovery_username.value.trim();
+  button.disabled=true;
+  try{
+    await postJSON('/api/account/recover',{username,role});
+    if(!form.isConnected||form.elements.recovery_username.value.trim()!==username)return;
+    next.dataset.username=username;next.hidden=false;next.reset();next.querySelector('[role=alert]').textContent='';
+    status.textContent=S.ar?'إذا كان الحساب مسجلا، سيصلك رمز صالح لعشر دقائق. انتظر دقيقة قبل إعادة الطلب.':'Si ce compte dispose d’un Gmail, un code valable 10 minutes sera envoyé. Attends une minute avant un nouvel envoi. Si rien n’arrive, contacte l’administration.';
+    next.elements.code.focus();
+  }catch(e){status.textContent=e.message}finally{button.disabled=false}
+}
+
+async function resetPassword(event,role){
+  event.preventDefault();
+  const form=event.currentTarget,fields=form.elements,button=form.querySelector('button'),error=form.querySelector('[role=alert]');
+  if(fields.new_password.value!==fields.confirm.value){error.textContent=S.ar?'كلمتا المرور غير متطابقتين.':'Les mots de passe sont différents.';return}
+  button.disabled=true;
+  try{
+    const username=form.dataset.username;
+    await postJSON('/api/account/recover/verify',{username,role,code:fields.code.value,new_password:fields.new_password.value});
+    if(!form.isConnected)return;
+    draw();
+    const login=$('.access form');
+    login.elements.username.value=username;login.elements.password.focus();
+    toast(S.ar?'تم تغيير كلمة المرور. يمكنك تسجيل الدخول.':'Mot de passe modifié. Tu peux te connecter.');
+  }catch(e){error.textContent=e.message}finally{button.disabled=false}
 }
 
 async function loginAccount(event,role){
@@ -129,7 +174,7 @@ async function loginAccount(event,role){
   try{
     const credentials=Object.fromEntries(new FormData(form));
     credentials.username=credentials.username.trim();
-    if(credentials.password.length<10)throw Error('Le mot de passe doit contenir au moins 10 caractères.');
+    if(!/^[0-9]{4}$/.test(credentials.password))throw Error('Le mot de passe doit contenir exactement 4 chiffres.');
     const auth=await postJSON('/api/account/login',{...credentials,role});
     if(!form.isConnected)return;
     await loadClass(auth.role==='teacher');
@@ -157,6 +202,8 @@ function adminHome(){
     ${adminPanel()}    <section class="c"><h2>Comptes (${directory.accounts.length})</h2>
     ${directory.accounts.map((a,i)=>`<article class="student row">
     <div class="sp"><b>${esc(a.username)}</b> · ${labelRole(a.role)}
+    <div><small>${a.recovery_email?'Gmail de récupération · '+esc(a.recovery_email):'⚠ Gmail de récupération à renseigner'}</small></div>
+    ${a.pin_ready?'':'<strong>Code à 4 chiffres à définir</strong>'}
     ${a.role==='parent'?`<div>${directory.children.filter(k=>a.children.includes(k.id)).map(k=>esc(k.n)).join(', ')||'Aucun enfant lié'}</div>`:''}</div>
     <button class="gh" onclick="editAccount(${i})">Modifier</button>
     <button class="pk" onclick="removeAccount(${i})">Révoquer</button></article>`).join('')||
@@ -169,8 +216,10 @@ function editForm(){
     <label>Rôle<select name="profile" ${editing?'disabled':''} onchange="document.getElementById('links').hidden=this.value!=='parent'">
     <option value="teacher">Professeur</option><option value="parent" ${parent?'selected':''}>Parent</option></select></label>
     <label>Identifiant<input name="username" autocomplete="off" required pattern="[a-zA-Z0-9._@\\-]{3,80}" title="3 à 80 caractères sans espace ni accent" value="${esc(editing?.username||'')}" ${editing?'readonly':''}></label>
-    <label>${editing?'Nouveau mot de passe (laisser vide pour conserver)':'Mot de passe'}<input name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" ${editing?'':'required'}></label>
-    <small>10 caractères minimum. Une modification déconnecte ce compte.</small>
+    <label>Gmail de récupération<input type="email" name="recovery_email" dir="ltr" required maxlength="254" autocomplete="off" value="${esc(editing?.recovery_email||'')}" placeholder="prenom.nom@gmail.com"></label>
+    <small>Vérifie cette adresse avec le titulaire du compte. Elle recevra les codes de réinitialisation.</small>
+    <label>${editing?.pin_ready?'Nouveau code à 4 chiffres (laisser vide pour conserver)':'Mot de passe (4 chiffres)'}<input name="password" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="new-password" ${editing?.pin_ready?'':'required'}></label>
+    <small>Une modification déconnecte ce compte.</small>
     <fieldset id="links" ${parent?'':'hidden'}><legend>Enfants autorisés</legend>
     ${directory.children.map(k=>`<label><input type="checkbox" name="child" value="${esc(k.id)}" ${editing?.children.includes(k.id)?'checked':''}> ${esc(k.n)} · ${esc(k.id)}</label>`).join('')||'Le professeur doit d’abord ajouter les élèves.'}</fieldset>
     <p role="alert"></p><button type="submit">Enregistrer</button></form></main>`;
@@ -183,7 +232,7 @@ async function saveAccount(event){
     const children=role==='parent'?data.getAll('child'):[];
     if(role==='parent'&&!children.length)throw Error('Sélectionne au moins un enfant.');
     await api('/api/accounts',{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({username:data.get('username'),password:data.get('password'),role,children})});
+      body:JSON.stringify({username:data.get('username'),recovery_email:data.get('recovery_email').trim(),password:data.get('password'),role,children})});
     if(S.role!=='admin')return;
     editing=null;S.h=[];S.pg='dash';await reloadDirectory();toast('Compte enregistré.');
   }catch(e){form.querySelector('[role=alert]').textContent=e.message}
@@ -247,7 +296,7 @@ function report(full){
   if(full)return '<h2>'+(S.role==='parent'?'Progrès de mes enfants':'Bilan de classe')+'</h2>'+reports();
   return `<section class="c"><div class="row"><h2 class="sp">${S.role==='parent'?'Progrès de mes enfants':full?'Bilan de classe':'Suivi des élèves'}</h2>
   <button class="gh" onclick="refreshStats()">Actualiser</button>
-  ${full?'<button onclick="window.print()">Imprimer / PDF</button>':'<button onclick="go(\'report\')">Bilan détaillé</button>'}</div>
+  <button onclick="go('report')">Bilan détaillé</button></div>
   <p>Quiz de reconnaissance · ${new Date().toLocaleDateString('fr-FR')}</p>
   ${K.map(k=>{
     const rows=stats.filter(r=>r.child===k.id),s=totals(rows);

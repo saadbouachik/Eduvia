@@ -59,7 +59,10 @@ class LLMError(Exception):
 
 
 _HTTP_MESSAGES = {
+    400: "Le modèle IA a refusé la demande. Vérifie sa compatibilité avec le format JSON.",
     401: "Clé API LLM invalide ou manquante.",
+    403: "Le fournisseur IA refuse l’accès à ce modèle.",
+    413: "La demande dépasse la limite de traitement du fournisseur IA.",
     429: "Quota du service IA atteint, réessayez dans un instant.",
     404: "Modèle ou adresse introuvable : vérifiez LLM_MODEL et LLM_BASE_URL.",
     503: "Le service IA est momentanément indisponible.",

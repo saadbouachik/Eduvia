@@ -22,6 +22,8 @@ def backup(root, target):
             copy.execute("DELETE FROM sessions")
         if copy.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='key_requests'").fetchone():
             copy.execute("DELETE FROM key_requests")
+        if copy.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='password_resets'").fetchone():
+            copy.execute("DELETE FROM password_resets")
         copy.commit()
         if copy.execute("PRAGMA integrity_check").fetchone()[0] != 'ok':
             raise RuntimeError('Copie SQLite invalide')

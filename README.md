@@ -51,7 +51,7 @@ Depuis **Espace adulte**, chaque personne choisit son rôle.
 | --- | --- |
 | Administration | Créer, modifier et révoquer les comptes, rattacher les élèves aux parents, voir les sessions actives et changer le code administrateur |
 | Professeur | Gérer ses classes, cours, exercices, affectations et bilans. Échanger avec les parents rattachés |
-| Parent | Consulter et imprimer les résultats de ses enfants. Échanger avec leurs professeurs |
+| Parent | Consulter les résultats de ses enfants. Échanger avec leurs professeurs |
 
 Au premier démarrage après mise à jour, les anciennes sessions sont invalidées.
 Le code adulte devient le code administrateur. **Le changer immédiatement
@@ -59,7 +59,8 @@ s’il a déjà été partagé** et vérifier que l’adresse de récupération 
 au responsable. Le code modifié en interface prime sur la valeur de .env.
 
 1. Dans Administration, créer un compte professeur avec un identifiant
-   unique et un mot de passe de 10 caractères minimum. Quitter la session.
+   unique, son Gmail de récupération et un mot de passe de quatre chiffres.
+   Quitter la session.
 2. Dans Professeur, importer les données locales ou ajouter les élèves.
 3. Dans Administration, actualiser la liste et créer chaque compte parent
    en cochant les enfants concernés. Utiliser Modifier pour réinitialiser
@@ -79,6 +80,34 @@ Si plusieurs enseignants y travaillaient, vérifier cette répartition avant de
 distribuer les comptes. Un compte professeur révoqué laisse ses données dans
 un ensemble distinct, également réattribuable. Les conversations sont effacées
 quand un compte ou le rattachement correspondant est supprimé.
+
+## Récupération du mot de passe parent ou professeur
+
+Les mots de passe des adultes comportent exactement quatre chiffres, y compris
+les zéros en début de code. Les anciens mots de passe longs ne sont plus
+acceptés. Les comptes concernés sont signalés dans Administration. Définir
+un code avec **Modifier** ou utiliser la récupération Gmail. Cinq erreurs
+successives en moins de cinq minutes bloquent la connexion au compte pendant
+cinq minutes. Une réinitialisation débloque le compte.
+
+Dans **Administration → Comptes → Modifier**, saisir le Gmail du titulaire
+et enregistrer. L’adresse en @gmail.com est obligatoire à la création et
+dans le formulaire de modification. Les anciens comptes restent utilisables.
+La mention « Gmail de récupération à renseigner » signale les comptes qui
+ne peuvent pas encore recevoir de code. Vérifier chaque adresse avec son
+titulaire avant de l’enregistrer.
+
+Dans son espace **Parent** ou **Professeur**, choisir **Mot de passe oublié ?**,
+saisir son identifiant puis **Recevoir un code**. Le serveur utilise uniquement
+l’adresse enregistrée par l’administration. Le code à six chiffres est valable
+dix minutes, pour une seule utilisation et cinq essais au maximum. Attendre
+une minute entre deux demandes. Saisir le code et confirmer le nouveau mot
+de passe, puis se reconnecter. Les autres sessions de ce compte sont fermées.
+
+Le service utilise le même expéditeur SMTP que la récupération administrateur.
+Les adresses personnelles sont conservées dans SQLite, sans demander le mot
+de passe Gmail des utilisateurs. Toute modification du compte invalide les
+codes en attente. Les sauvegardes excluent les demandes de récupération.
 
 ## Récupération de l’accès administrateur
 
@@ -161,6 +190,17 @@ destinés au pilote local. Avant un accès distant, renforcer ces accès, prévo
 `COOKIE_SECURE=true`. La limitation des tentatives est locale au processus.
 Les API de cours nécessitent une session professeur et /docs une session administrateur.
 
+### Reprendre un import interrompu
+
+Dans **Professeur → Importer → Imports à terminer**, choisir la matière
+puis **Réessayer avec l’IA** ou **Créer un brouillon sans IA**. La liste
+présente les fichiers du professeur dont le texte a été extrait et qui
+n’ont pas encore été ajoutés à sa bibliothèque. Inutile de les téléverser
+à nouveau. L’adaptation des documents longs réutilise les parties terminées
+en cas d’interruption. Le mode sans IA conserve le texte extrait et propose
+les premières lignes comme résumé à réviser. Il ne fait pas de reconnaissance
+de texte sur les pages scannées.
+
 ### Planning, exercices et inclusion
 
 Dans **Professeur → Cours → Catalogue de cours**, sélectionner les cours
@@ -205,8 +245,8 @@ Le temps affiché est une estimation par intervalles de 15 secondes, page
 visible, avec interaction récente ou lecture en cours. Les graphiques couvrent
 7 ou 30 jours UTC. Les taux par matière cumulent les tentatives sur les
 cours encore attribués. « J’ai terminé » est une déclaration de l’élève.
-Les conseils IA utilisent les matières et scores, sans prénom. Pour un PDF,
-utiliser **Imprimer / PDF** sur la fiche concernée puis enregistrer en PDF.
+Les conseils IA utilisent les matières et scores, sans prénom. Seul l’espace
+professeur propose le bouton **Imprimer / PDF** sur les fiches individuelles.
 
 Les notifications sont internes et actualisées toutes les 30 secondes
 sur la page visible. Le bilan inséré dans la messagerie est un texte

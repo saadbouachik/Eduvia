@@ -32,6 +32,8 @@ vm.runInContext(`
  S.pg='dash';
  assert.doesNotMatch(pages(),/Créer un compte/);assert.equal(adultCodeSettings(),'');
  K=[{id:'123',n:'Lina',h:[]}];L=samples.filter(l=>l.ok);
+ S.role='parent';assert.match(pages(),/Lina/);assert.doesNotMatch(pages(),/Imprimer|printOne/);
+ S.role='teacher';S.pg='report';assert(pages().includes('Imprimer / PDF'));
  assert(collection.every(alreadyAdded));
  keyOwners=['123'];S.pg='kids';assert.match(pages(),/Révoquer la clé/);
  for(const page of ['dash','kids','report','val','imp','set','planning','inbox']){S.pg=page;draw();assert(pages().length)}

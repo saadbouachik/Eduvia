@@ -34,15 +34,15 @@ def check(root):
             return page
 
         admin.post("/api/adult/login",json={"code":"0932"}).raise_for_status()
-        password="example-for-tests"
-        admin.post("/api/accounts",json=dict(username="teacher1",role="teacher",password=password)).raise_for_status()
+        password="0571"
+        admin.post("/api/accounts",json=dict(username="teacher1",role="teacher",password=password,recovery_email="teacher1@gmail.com")).raise_for_status()
         def login(role,user):
             p=page_for()
             p.get_by_text("Espace adulte",exact=False).first.click()
             p.get_by_text(role,exact=True).click()
             p.locator('[name=username]').fill(user)
             p.locator('[name=password]').fill(password)
-            p.locator('button[type=submit]').click()
+            p.get_by_role("button",name="Entrer",exact=True).click()
             p.get_by_text("Messagerie",exact=False).first.wait_for()
             return p
         teacher=login("Professeur","teacher1")
@@ -81,7 +81,7 @@ def check(root):
         teacher.get_by_text("Cours enregistré et validé.",exact=True).wait_for()
         teacher.keyboard.press("Escape")
         teacher.locator("nav").get_by_text("Tableau").first.click()
-        admin.post("/api/accounts",json=dict(username="parent1",role="parent",password=password,children=["123456"])).raise_for_status()
+        admin.post("/api/accounts",json=dict(username="parent1",role="parent",password=password,children=["123456"],recovery_email="parent1@gmail.com")).raise_for_status()
         child=page_for()
         child.set_viewport_size({"width":390,"height":844})
         child.get_by_text("Prénom et identifiant",exact=False).first.click()
@@ -140,8 +140,31 @@ def check(root):
         management.keyboard.press("Enter")
         management.get_by_text("Services, coûts",exact=False).click()
         management.get_by_text("Serveur et SQLite accessibles").wait_for()
+        management.get_by_text("Retour",exact=False).first.click()
+        management.locator("article").filter(has_text="parent1").get_by_text("Modifier",exact=True).click()
+        management.locator('[name="recovery_email"]').fill("updated.test@gmail.com")
+        management.get_by_role("button",name="Enregistrer",exact=True).click()
+        management.get_by_text("Gmail de récupération · updated.test@gmail.com",exact=True).wait_for()
+        from unittest.mock import patch
+        with patch("recovery.smtp_config"),patch("recovery.send_code") as mail:
+            reset=page_for()
+            reset.get_by_text("Espace adulte",exact=False).first.click()
+            reset.get_by_text("Parent",exact=True).click()
+            reset.get_by_text("Mot de passe oublié ?",exact=True).click()
+            reset.locator("[name=recovery_username]").fill("parent1")
+            reset.get_by_text("Recevoir un code").click()
+            reset.locator("[name=code]").wait_for()
+            assert mail.call_args.args[0]=="updated.test@gmail.com"
+            reset.locator("[name=code]").fill(mail.call_args.args[1])
+            for field in ("new_password","confirm"):
+                reset.locator(f"[name={field}]").fill("0876")
+            reset.get_by_text("Enregistrer le nouveau mot de passe").click()
+            reset.get_by_text("Mot de passe modifié.",exact=False).wait_for()
+            reset.locator("[name=password]").fill("0876")
+            reset.get_by_text("Entrer",exact=True).click()
+            reset.get_by_text("Progrès de mes enfants").wait_for()
         account=dict(username="teacher2",role="teacher",password=password)
-        admin.post("/api/accounts",json=account).raise_for_status()
+        admin.post("/api/accounts",json={**account,"recovery_email":"teacher2@gmail.com"}).raise_for_status()
         with TestClient(main.app,base_url=origin) as existing:
             existing.post("/api/account/login",json=account).raise_for_status()
             existing.put("/api/class",json={"revision":0,"K":[],"L":[dict(
@@ -156,6 +179,25 @@ def check(root):
             assert not any(l["ok"] for l in stored[1:])
             second.get_by_text("Catalogue de cours",exact=True).click()
             assert second.locator('#catalog input:disabled').count()==16
+            from io import BytesIO
+            from docx import Document
+            from errors import AIUnavailableError
+            source=Document()
+            source.add_paragraph("Un exercice. "*1300+"Dernière partie.")
+            file=BytesIO()
+            source.save(file)
+            second.locator("nav").get_by_text("Importer").click()
+            with patch.object(main,"get_llm",side_effect=AIUnavailableError("IA hors ligne.")):
+                second.locator("#fi").set_input_files({"name":"Exercices.docx","mimeType":
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":file.getvalue()})
+                second.get_by_text("Adaptation interrompue",exact=False).wait_for()
+            second.locator("nav").get_by_text("Tableau").click()
+            second.locator("nav").get_by_text("Importer").click()
+            second.get_by_text("Créer un brouillon sans IA").click()
+            second.get_by_text("Brouillon enregistré",exact=False).wait_for()
+            draft=existing.get("/api/class").json()["L"][-1]
+            assert not draft["ok"] and draft["sl"][-1]["t"].endswith("Dernière partie.")
+            assert len(existing.get("/courses").json())==1
         assert parent.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors,errors
         browser.close()

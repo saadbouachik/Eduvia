@@ -16,7 +16,7 @@ import wave
 
 from dotenv import load_dotenv
 
-from errors import InvalidServiceResponseError, RateLimitedError, ServiceUnavailableError
+from errors import AIUnavailableError, InvalidServiceResponseError, RateLimitedError, ServiceUnavailableError
 from schemas import intent_for_action
 
 ENV_PATH = Path(__file__).resolve().parent / ".env"
@@ -141,7 +141,7 @@ class RealLLM:
                 raise RateLimitedError(str(error))
             if error.status == 502:
                 raise InvalidServiceResponseError(str(error))
-            raise ServiceUnavailableError(str(error))
+            raise AIUnavailableError(str(error)) from error
 
     def adapt_course(self, text, language, age):
         lesson = self._call(self.module.adapt_course, text, language, age)

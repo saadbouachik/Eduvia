@@ -4,6 +4,7 @@ import hashlib
 import passkeys
 import school
 import operations
+import recovery
 from typing import Literal
 import os
 import secrets
@@ -56,12 +57,13 @@ class Workspace(BaseModel):
 class Credentials(BaseModel):
     username: str = Field(pattern=r"^[a-zA-Z0-9._@-]{3,80}$")
     role: Literal["parent", "teacher"]
-    password: str = Field(min_length=10, max_length=128)
+    password: str = Field(pattern=r"^[0-9]{4}$")
 
 
 class Account(Credentials):
+    recovery_email: str | None = Field(default=None, max_length=254)
     children: list[str] = Field(default_factory=list)
-    password: str = Field(default="", max_length=128)
+    password: str = Field(default="", pattern=r"^([0-9]{4})?$")
 
 
 def digest(password, salt):
@@ -87,6 +89,11 @@ def install(app, db):
         operations.init(conn)
         conn.commit()
         conn.execute("BEGIN IMMEDIATE")
+        recovery.init(conn)
+        if "pin_ready" not in {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}:
+            conn.execute("ALTER TABLE accounts ADD COLUMN pin_ready INTEGER NOT NULL DEFAULT 0")
+        conn.execute("""CREATE TABLE IF NOT EXISTS pin_failures(
+            username TEXT PRIMARY KEY, failures INTEGER, expires REAL)""")
         if "role" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}:
             conn.execute("DELETE FROM sessions")
             conn.execute("ALTER TABLE sessions ADD COLUMN role TEXT")
@@ -96,6 +103,8 @@ def install(app, db):
               "/api/adult/recover/verify", "/api/child/login", "/api/logout", "/api/account/login"}
 
     public.update(passkeys.LOGIN)
+    public.update({recovery.REQUEST,recovery.VERIFY})
+    recovery.install(app,db,digest)
     public.add("/school.js")
     public.add("/lessons.js")
 
@@ -122,7 +131,7 @@ def install(app, db):
     @app.middleware("http")
     async def guard(request: Request, call_next):
         path = request.url.path
-        if path in passkeys.LOGIN or path in passkeys.REGISTER or path.endswith(("/login", "/change-code", "/recover/verify")):
+        if path in passkeys.LOGIN or path in passkeys.REGISTER or path.endswith(("/login", "/change-code", "/recover", "/recover/verify")):
             queue = attempts[request.client.host, path]
             now = time.monotonic()
             while queue and queue[0] < now-60:
@@ -172,10 +181,23 @@ def install(app, db):
     def account_login(body: Credentials):
         name = body.username.lower()
         with db() as conn:
-            row = conn.execute("SELECT salt,digest FROM accounts WHERE username=? AND role=?",
+            row = conn.execute("SELECT salt,digest FROM accounts WHERE username=? AND role=? AND pin_ready=1",
                                (name, body.role)).fetchone()
         candidate = digest(body.password, row["salt"] if row else bytes(16))
-        if not row or not secrets.compare_digest(row["digest"], candidate):
+        valid = row and secrets.compare_digest(row["digest"], candidate)
+        with db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            conn.execute("DELETE FROM pin_failures WHERE expires<=?", (now,))
+            attempt = conn.execute("SELECT failures FROM pin_failures WHERE username=?", (name,)).fetchone()
+            if attempt and attempt[0] >= 5:
+                raise HTTPException(429, "Trop de tentatives. Réessaie dans cinq minutes ou utilise la récupération par Gmail.")
+            if valid:
+                conn.execute("DELETE FROM pin_failures WHERE username=?", (name,))
+            else:
+                conn.execute("INSERT OR REPLACE INTO pin_failures VALUES(?,?,?)",
+                             (name, attempt[0]+1 if attempt else 1, now+300))
+        if not valid:
             raise HTTPException(401, "Identifiant, mot de passe ou espace incorrect.")
         return session(role=body.role, username=name, expected_digest=candidate)
 
@@ -184,7 +206,7 @@ def install(app, db):
         with db() as conn:
             children = [{"id": k["id"], "n": k["n"]} for k in read(conn)["K"]]
             accounts = [dict(r, children=[]) for r in conn.execute(
-                "SELECT username,role FROM accounts ORDER BY username")]
+                "SELECT username,role,recovery_email,pin_ready FROM accounts ORDER BY username")]
             by_name = {a["username"]: a for a in accounts}
             for name, child in conn.execute("SELECT username,child FROM family"):
                 by_name[name]["children"].append(child)
@@ -200,24 +222,31 @@ def install(app, db):
     def manage_account(body: Account, request: Request):
         name = body.username.lower()
         create = request.method == "POST"
-        if (create or body.password) and len(body.password.strip()) < 10:
-            raise HTTPException(422, "Choisis un mot de passe d’au moins 10 caractères.")
+        if create and not body.password:
+            raise HTTPException(422, "Choisis un mot de passe de 4 chiffres.")
         salt = secrets.token_bytes(16)
         hashed = digest(body.password, salt) if body.password else None
         with db() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            existing = conn.execute("SELECT role FROM accounts WHERE username=?", (name,)).fetchone()
+            existing = conn.execute("SELECT role,recovery_email FROM accounts WHERE username=?", (name,)).fetchone()
             if create and existing:
                 raise HTTPException(409, "Identifiant déjà utilisé.")
             if not create and (not existing or existing[0] != body.role):
                 raise HTTPException(409, "Compte introuvable ou rôle différent.")
+            address = recovery.gmail_address(body.recovery_email if create or body.recovery_email is not None else existing["recovery_email"])
             ids = set(body.children)
             if (body.role == "parent") != bool(ids) or not ids.issubset({k["id"] for k in read(conn)["K"]}):
                 raise HTTPException(422, "Seul un parent doit être lié à un ou plusieurs élèves existants.")
             if create:
-                conn.execute("INSERT INTO accounts VALUES(?,?,?,?)", (name, body.role, salt, hashed))
+                conn.execute("INSERT INTO accounts(username,role,salt,digest,recovery_email,pin_ready) VALUES(?,?,?,?,?,1)",
+                             (name, body.role, salt, hashed, address))
             elif hashed:
-                conn.execute("UPDATE accounts SET salt=?,digest=? WHERE username=?", (salt, hashed, name))
+                conn.execute("UPDATE accounts SET salt=?,digest=?,pin_ready=1 WHERE username=?", (salt, hashed, name))
+            if hashed:
+                conn.execute("DELETE FROM pin_failures WHERE username=?", (name,))
+            if not create:
+                conn.execute("UPDATE accounts SET recovery_email=? WHERE username=?", (address,name))
+            conn.execute("DELETE FROM password_resets WHERE username=?", (name,))
             conn.execute("DELETE FROM sessions WHERE username=?", (name,))
             conn.execute("DELETE FROM family WHERE username=?", (name,))
             for child, in conn.execute("SELECT child FROM threads WHERE parent=?", (name,)).fetchall():
@@ -245,6 +274,8 @@ def install(app, db):
             school.drop_threads(conn,"teacher=? OR parent=?",(username,username))
             conn.execute("DELETE FROM sessions WHERE username=?", (username,))
             conn.execute("DELETE FROM family WHERE username=?", (username,))
+            conn.execute("DELETE FROM password_resets WHERE username=?", (username,))
+            conn.execute("DELETE FROM pin_failures WHERE username=?", (username,))
             conn.execute("DELETE FROM accounts WHERE username=?", (username,))
         return {"ok": True}
 
