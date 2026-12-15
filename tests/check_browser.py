@@ -15,16 +15,18 @@ def check(root):
     with sync_playwright() as runner, TestClient(main.app,base_url=origin) as admin:
         browser=runner.chromium.launch(channel="chrome",headless=True)
         errors=[]
+        # The same cookie jar serves all tabs, including adult and child logins.
+        client=TestClient(main.app,base_url=origin)
         def page_for():
             page=browser.new_page(viewport={"width":1280,"height":850})
-            client=TestClient(main.app,base_url=origin)
             def route(r):
                 req=r.request
                 if not req.url.startswith(origin+"/"):
                     r.abort()
                     return
                 response=client.request(req.method,req.url,content=req.post_data_buffer,
-                                        headers={"content-type":req.headers.get("content-type","")})
+                                        headers={"content-type":req.headers.get("content-type",""),
+                                                 "X-Eduvia-Tab":req.headers.get("x-eduvia-tab","")})
                 r.fulfill(status=response.status_code,body=response.content,content_type=response.headers.get("content-type",""))
             page.route("**/*",route)
             page.on("pageerror",lambda error: errors.append(str(error)))
@@ -183,6 +185,32 @@ def check(root):
         assert child.evaluate("spoken[1]")==child.locator("#picture-text-1").text_content()
         child.locator("#picture-0").press("Enter")
         child.wait_for_function("spoken[2]==='Un petit point noir.'")
+        child.evaluate("""()=>{
+          stop();
+          window.oldProfiles=S.kid.h;
+          window.oldPost=postJSON;
+          window.oldText=cur().sl[0].t;
+          postJSON=async(path,...args)=>path!=='/api/reading'?oldPost(path,...args):{
+            adapted:true,summary:'Les fruits.',slides:cur().sl.map((s,id)=>({id,text:'La banane. Partie '+(id+1)+'.'}))
+          };
+          S.kid.h=['dys','calm'];draw();
+        }""")
+        child.get_by_text("Texte adapté par Minou").wait_for()
+        assert child.locator(".sl").count()==1
+        child.locator("#reading-split").click()
+        assert child.locator(".txt .syllables span").all_text_contents()==['ba','na','ne']
+        child.evaluate("()=>{P.k='t';followWord(3)}")
+        assert child.locator(".txt mark").text_content()=="banane"
+        child.get_by_text("Étape suivante",exact=True).click()
+        assert "Partie 2" in child.locator(".txt").inner_text()
+        child.locator("#reading-original").click()
+        assert child.locator(".txt").first.text_content()==child.evaluate("oldText")
+        child.evaluate("()=>{S.kid.h=['deaf'];draw()}")
+        child.wait_for_function("!!reading.adapted")
+        assert not child.locator("#reading-panel [onclick='readText()']").count()
+        child.evaluate("()=>{S.kid.h=['audioOnly'];draw();readText()}")
+        child.wait_for_function("spoken.some(t=>t.includes('La banane.')&&t.includes('Un petit point noir.'))")
+        child.evaluate("()=>{stop();S.kid.h=oldProfiles;postJSON=oldPost;draw()}")
         child.get_by_text("J’ai terminé").click()
         child.get_by_text("Cours terminé !").wait_for()
         child.get_by_text("Faire l’exercice").click()

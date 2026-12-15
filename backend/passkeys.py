@@ -61,7 +61,7 @@ def install(app, db, read, session):
         with db() as conn:
             conn.execute("DELETE FROM key_requests WHERE expires<=?", (time.time(),))
             conn.execute("INSERT INTO key_requests VALUES(?,?,?,?,?,?)",
-                         (ticket, options.challenge, handle, request.cookies.get("nc") if child else None,
+                         (ticket, options.challenge, handle, request.state.session_token if child else None,
                           child, time.time()+120))
         return {"ticket": ticket, "options": json.loads(options_to_json(options))}
 
@@ -75,7 +75,7 @@ def install(app, db, read, session):
             row = conn.execute("SELECT * FROM key_requests WHERE ticket=?", (ticket,)).fetchone()
             conn.execute("DELETE FROM key_requests WHERE ticket=?", (ticket,))
         if not row or row["expires"] <= time.time() or bool(row["child"]) != registering or (
-                registering and (row["owner"] != request.cookies.get("nc") or
+                registering and (row["owner"] != request.state.session_token or
                                  row["child"] != request.state.child)):
             raise HTTPException(400, "Demande expirée. Recommence.")
         return row, dict(credential=body["credential"], expected_challenge=row["challenge"],
@@ -147,7 +147,7 @@ def install(app, db, read, session):
                                    (result.new_sign_count, key["credential"], key["counter"], key["handle"]))
             if not updated.rowcount:
                 raise error
-        return session(key["child"], "kid", expected_handle=key["handle"])
+        return session(request, key["child"], "kid", expected_handle=key["handle"])
 
     @app.post(MANAGE)
     def revoke(body: dict, request: Request):

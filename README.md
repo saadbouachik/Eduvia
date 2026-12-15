@@ -258,6 +258,33 @@ de démonstration lors de son premier accès.
   et les consignes de réponse de Minou. Le service reçoit des
   consignes de présentation sans les intitulés des profils.
 
+### Lecture personnalisée
+
+Dans **Enfants**, choisir les aides de lecture de l’élève. À l’ouverture d’un
+cours publié, Minou peut reformuler le résumé et le texte de chaque partie.
+Le bouton **Voir l’original** rétablit les textes validés par le professeur.
+Les illustrations, leurs descriptions et les corrections des exercices restent
+inchangées. Une reformulation automatique peut contenir des erreurs.
+
+- **Dyslexie** sépare les phrases et propose **Syllabes** lorsque le texte
+  contient des mots du lexique français. Le soulignement alterne selon les
+  syllabes écrites. La lecture vocale conserve le mot entier.
+- **Autisme** affiche une partie à la fois. Les commandes « étape suivante »
+  et « étape précédente » permettent aussi de naviguer à la voix.
+- **Malvoyance** agrandit les illustrations. Avec **Malvoyance** ou
+  **Non-voyant**, la lecture inclut les descriptions et les choix du quiz
+  peuvent être indiqués oralement par numéro.
+- **Sourd ou malentendant** donne priorité à l’écrit et désactive la lecture
+  automatique, y compris avec un autre profil.
+
+Les adaptations utilisent le modèle configuré pour Minou. Seuls les textes
+du cours et les consignes pédagogiques sont nécessaires à cette requête.
+Le cache SQLite `reading_cache` est réutilisé pendant 30 jours à contenu,
+profil, modèle et consignes identiques. Le serveur vérifie les droits de
+l’élève avant de consulter le cache. En simulation, en cas d’échec ou si une
+partie isolée dépasse la capacité de traitement, le cours original reste lisible
+avec les aides de présentation.
+
 ### Bilans et messagerie
 
 Le temps affiché est une estimation par intervalles de 15 secondes, page

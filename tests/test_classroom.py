@@ -17,7 +17,7 @@ class ClassroomTests(unittest.TestCase):
         install(FastAPI(), main.db)
         self.admin = self.enterContext(TestClient(main.app,client=('admin-'+self._testMethodName,1234)))
         self.adult = self.enterContext(TestClient(main.app, client=(self._testMethodName, 1234)))
-        self.kid = self.enterContext(TestClient(main.app))
+        self.kid = self.enterContext(TestClient(main.app, client=('kid-'+self._testMethodName, 1234)))
         self.assertEqual(self.admin.post('/api/adult/login', json={'code':'0932'}).status_code, 200)
         teacher = dict(role='teacher', username='prof', password='0163')
         self.assertEqual(self.admin.post('/api/accounts', json={**teacher,'recovery_email':'prof.test@gmail.com'}).status_code, 200)
@@ -29,6 +29,100 @@ class ClassroomTests(unittest.TestCase):
 
     def login(self):
         self.assertEqual(self.kid.post('/api/child/login',json={'n':'Lina','id':'1234'}).status_code,200)
+
+    def test_chat_after_teacher_login_in_another_tab(self):
+        from backend.services import MockLLM
+        browser = self.kid
+        child = {"X-Eduvia-Tab": "1"*32}
+        teacher = {"X-Eduvia-Tab": "2"*32}
+        browser.post("/api/child/login", headers=child, json={"id":"1234","n":"Lina"}).raise_for_status()
+        browser.post("/api/account/login", headers=teacher,
+                     json=dict(username="prof",password="0163",role="teacher")).raise_for_status()
+        question = "Explique-moi comment une graine devient une plante."
+        with patch.object(main,"get_llm",return_value=MockLLM()):
+            for body in [dict(mode="general"),dict(mode="course",lesson_id=1)]:
+                result=browser.post("/chat",headers=child,json=dict(body,question=question))
+                self.assertEqual(result.status_code,200,result.text)
+            body=dict(mode="course",lesson_id=2,question=question)
+            self.assertEqual(browser.post("/chat",headers=child,json=body).status_code,403)
+        browser.post("/api/logout",headers=teacher).raise_for_status()
+        self.assertEqual(browser.get("/api/class",headers=teacher).status_code,401)
+        self.assertEqual(browser.get("/api/class",headers=child).status_code,200)
+
+    def test_profile_chat_format(self):
+        import json
+        from backend.school import chat_style, present_answer
+        from backend.llm_service import answer_auto
+        same = "La graine gonfle. La racine sort."
+        self.assertEqual(present_answer(same, []), same)
+        self.assertEqual(present_answer(same, ['dys']), "La graine gonfle.\nLa racine sort.")
+        self.assertEqual(present_answer(same, ['deaf']), "◆ La graine gonfle.\n◆ La racine sort.")
+        numbered = "1. La graine gonfle.\n2. La racine sort."
+        self.assertEqual(present_answer(same, ['calm']), numbered)
+        self.assertEqual(present_answer(numbered, ['dys','calm']), numbered)
+        styles = {chat_style([h]) for h in ['dys','deaf','calm','blind','audioOnly']}
+        self.assertEqual(len(styles),5)
+        self.assertNotIn("écoute seule",chat_style(['blind','deaf']))
+        with patch.dict(os.environ, USE_MOCK_LLM="false"), patch("backend.llm_service._chat") as model:
+            model.side_effect=['{"language":"ary","answer":[{}]}',
+                               '{"language":"ary","answer":["كتشرب الما.","كتكبر."]}']
+            result=answer_auto("كيفاش كتكبر؟",None,[],chat_style(['dys']))
+            self.assertEqual(result['answer'],"كتشرب الما.\nكتكبر.")
+            prompt=json.loads(model.call_args.args[0][-1]['content'])
+            self.assertEqual(prompt['presentation'],chat_style(['dys']))
+            self.assertEqual(model.call_count,2)
+
+    def test_profile_in_catalog_chat(self):
+        from backend.school import chat_style, reading_batches
+        self.login()
+        current = self.adult.get('/api/class').json()
+        current['K'][0]['h'] = ['blind', 'dys']
+        self.adult.put('/api/class', json=current).raise_for_status()
+        body = dict(mode="course", lesson_id=1, question="Explique le cours.")
+        with patch.object(main, "get_llm") as llm:
+            reply = llm.return_value.answer_auto
+            reply.return_value = {"language":"fr","answer":"Une phrase."}
+            self.kid.post("/chat", json=body).raise_for_status()
+            self.assertIn("Résumé", reply.call_args.args[1])
+            self.assertEqual(reply.call_args.args[-1], chat_style(['blind','dys']))
+            self.assertEqual(self.kid.post("/chat", json=dict(body,lesson_id=2)).status_code,403)
+            self.assertEqual(reply.call_count,1)
+        groups = reading_batches({"slides":[{"text":"a"*4500},{"text":"b"*4500}]})
+        self.assertEqual([g["slides"][0]["id"] for g in groups],[0,0])
+
+    def test_personal_reading(self):
+        import json
+        from backend.school import teaching_style
+        self.login()
+        current = self.adult.get('/api/class').json()
+        current['K'][0]['h'] = ['dys']
+        current['L'][0]['sl'] = [dict(e='🍌', t='Une banane.', d='Un fruit jaune.')]
+        self.adult.put('/api/class', json=current).raise_for_status()
+        output = dict(summary='Le fruit',slides=[dict(id=0,text='La banane.')])
+        def read(lesson=1):
+            return self.kid.post('/api/reading',json={'id':lesson,'h':['audioOnly']})
+        with patch.dict(os.environ, USE_MOCK_LLM='false'), patch('backend.school.generated',return_value=json.dumps(output)) as generate:
+            self.assertEqual(read(2).status_code,404)
+            self.assertEqual(self.adult.post('/api/reading',json={'id':1}).status_code,403)
+            self.assertEqual(read().json()['slides'],output['slides'])
+            self.assertTrue(read().json()['adapted'])
+            self.assertEqual(generate.call_count,1)
+            self.assertIn(teaching_style(['dys']),generate.call_args.args[0])
+            self.assertNotIn('Lina',generate.call_args.args[1])
+            current = self.adult.get('/api/class').json()
+            self.assertEqual(current['L'][0]['sl'][0]['t'],'Une banane.')
+            current['K'][0]['h']=['calm','deaf']
+            self.adult.put('/api/class',json=current).raise_for_status()
+            self.assertTrue(read().json()['adapted'])
+            self.assertEqual(generate.call_count,2)
+            self.assertIn(teaching_style(['calm','deaf']),generate.call_args.args[0])
+            current=self.adult.get('/api/class').json()
+            current['L'][0]['l']='ar'
+            self.adult.put('/api/class',json=current).raise_for_status()
+            generate.return_value='{"summary":"test","slides":[]}'
+            self.assertEqual(read().status_code,502)
+            self.assertIn('arabe standard',generate.call_args.args[0])
+            self.assertNotIn("écoute seule",teaching_style(['audioOnly','deaf']))
 
     def account(self, role, name, children=None):
         user = self.enterContext(TestClient(main.app,client=(name+self._testMethodName,1234)))

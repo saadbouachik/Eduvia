@@ -1,6 +1,7 @@
 """Single-class workspace and server-side access control."""
 import json
 import hashlib
+import re
 from backend import passkeys
 from backend import school
 from backend import operations
@@ -124,7 +125,7 @@ def install(app, db):
     public.add("/school.js")
     public.add("/lessons.js")
 
-    def session(child=None, role="admin", username=None, expected_digest=None, expected_handle=None):
+    def session(request: Request, child=None, role="admin", username=None, expected_digest=None, expected_handle=None):
         token = secrets.token_urlsafe(32)
         with db() as conn:
             conn.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
@@ -137,7 +138,7 @@ def install(app, db):
             conn.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",
                          (token, child, time.time()+3600, role, username))
         response = JSONResponse({"ok": True, "role": role})
-        response.set_cookie("nc", token, httponly=True, samesite="strict",
+        response.set_cookie(request.state.cookie_name, token, httponly=True, samesite="strict",
                             secure=os.getenv("COOKIE_SECURE") == "true", max_age=3600)
         return response
 
@@ -147,6 +148,15 @@ def install(app, db):
     @app.middleware("http")
     async def guard(request: Request, call_next):
         path = request.url.path
+        # An opaque tab identifier only selects a cookie. Authentication still
+        # requires its server-issued HttpOnly token, with the session role.
+        tab = request.headers.get("X-Eduvia-Tab", "")
+        if path.startswith("/audio/") and not tab:
+            tab = request.query_params.get("tab", "")
+        if tab and not re.fullmatch("[0-9a-f]{32}", tab):
+            return JSONResponse({"detail": "Onglet invalide."}, 400)
+        request.state.cookie_name = "nc_" + tab if tab else "nc"
+        request.state.session_token = request.cookies.get(request.state.cookie_name)
         if path in passkeys.LOGIN or path in passkeys.REGISTER or path.endswith(("/login", "/change-code", "/recover", "/recover/verify")):
             queue = attempts[request.client.host, path]
             now = time.monotonic()
@@ -158,7 +168,7 @@ def install(app, db):
         if path not in public and not (path=="/api/branding" and request.method=="GET"):
             with db() as conn:
                 row = conn.execute("SELECT child,role,username FROM sessions WHERE token=? AND expires>?",
-                                   (request.cookies.get("nc"), time.time())).fetchone()
+                                   (request.state.session_token, time.time())).fetchone()
                 if not row:
                     return JSONResponse({"detail": "Session expirée. Reconnecte-toi."}, 401)
                 request.state.child, role, request.state.username = row
@@ -176,10 +186,12 @@ def install(app, db):
                 elif role == "parent":
                     allowed = path == "/api/class" and request.method == "GET"
                 elif role == "kid":
-                    allowed = path in passkeys.REGISTER or path in {"/api/activity","/api/practice"} or (path == "/api/class" and request.method == "GET")
+                    allowed = path in passkeys.REGISTER or path in {"/api/activity","/api/practice","/api/reading"} or (path == "/api/class" and request.method == "GET")
                     if path == "/chat":
                         workspace=read(conn)
-                        request.state.allowed = {l.get("course_id") for l in school.permitted(workspace,row[0])}
+                        lessons = school.permitted(workspace,row[0])
+                        request.state.allowed = {l.get("course_id") for l in lessons}
+                        request.state.lessons = {l["id"]: l for l in lessons}
                         request.state.preferences = next((k["h"] for k in workspace["K"] if k["id"]==row[0]),[])
                 if role in ("teacher","parent"):
                     allowed |= path in {"/api/contacts","/api/messages","/api/advice"}
@@ -194,7 +206,7 @@ def install(app, db):
         return response
 
     @app.post("/api/account/login")
-    def account_login(body: Credentials):
+    def account_login(body: Credentials, request: Request):
         name = body.username.lower()
         with db() as conn:
             row = conn.execute("SELECT salt,digest FROM accounts WHERE username=? AND role=? AND pin_ready=1",
@@ -215,7 +227,7 @@ def install(app, db):
                              (name, attempt[0]+1 if attempt else 1, now+300))
         if not valid:
             raise HTTPException(401, "Identifiant, mot de passe ou espace incorrect.")
-        return session(role=body.role, username=name, expected_digest=candidate)
+        return session(request, role=body.role, username=name, expected_digest=candidate)
 
     @app.get("/api/accounts")
     def directory():
@@ -298,17 +310,17 @@ def install(app, db):
     @app.post("/api/logout")
     def logout(request: Request):
         with db() as conn:
-            conn.execute("DELETE FROM sessions WHERE token=?", (request.cookies.get("nc"),))
+            conn.execute("DELETE FROM sessions WHERE token=?", (request.state.session_token,))
         response = JSONResponse({"ok": True})
-        response.delete_cookie("nc")
+        response.delete_cookie(request.state.cookie_name)
         return response
 
     @app.post("/api/child/login")
-    def login(body: dict):
+    def login(body: dict, request: Request):
         with db() as conn:
             for k in read(conn)["K"]:
                 if k["id"] == body.get("id") and k["n"].casefold() == str(body.get("n")).casefold():
-                    return session(k["id"], "kid")
+                    return session(request, k["id"], "kid")
         raise HTTPException(401, "Prénom ou identifiant incorrect.")
 
     @app.get("/api/class")

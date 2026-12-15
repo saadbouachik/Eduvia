@@ -187,6 +187,7 @@ class ChatRequest(BaseModel):
     mode: Literal["course", "general"]
     # Les anciens clients envoient encore language. Ne pas imposer ce choix à la réponse.
     course_id: Optional[str] = None
+    lesson_id: Optional[int] = None
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
 
@@ -238,15 +239,15 @@ recovery_challenge = None
 
 
 @app.post("/api/adult/login")
-def adult_login(data: AdultLoginRequest):
+def adult_login(data: AdultLoginRequest, request: Request):
     with db() as conn:
         if not verify_adult_code(conn, data.code):
             raise HTTPException(401, "Code incorrect.")
-    return session()
+    return session(request)
 
 
 @app.post("/api/adult/change-code")
-def change_adult_code(data: AdultCodeChangeRequest):
+def change_adult_code(data: AdultCodeChangeRequest, request: Request):
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         if not verify_adult_code(conn, data.current_code):
@@ -262,7 +263,7 @@ def change_adult_code(data: AdultCodeChangeRequest):
             (salt, hash_adult_code(data.new_code, salt)),
         )
         conn.execute("DELETE FROM sessions WHERE role='admin'")
-    return session()
+    return session(request)
 
 
 @app.post("/api/adult/recover")
@@ -293,7 +294,7 @@ def recover_adult_code(data: AdultRecoveryRequest):
 
 
 @app.post("/api/adult/recover/verify")
-def verify_adult_recovery(data: AdultRecoveryVerifyRequest):
+def verify_adult_recovery(data: AdultRecoveryVerifyRequest, request: Request):
     global recovery_challenge
     with recovery_lock:
         if recovery_challenge is not None:
@@ -303,7 +304,7 @@ def verify_adult_recovery(data: AdultRecoveryVerifyRequest):
             elif secrets.compare_digest(data.recovery_id, recovery_id):
                 if secrets.compare_digest(data.code, code):
                     recovery_challenge = None
-                    return session()
+                    return session(request)
                 recovery_challenge = (recovery_id, code, expires, attempts - 1) if attempts > 1 else None
     raise HTTPException(401, "Code de récupération incorrect ou expiré.")
 
@@ -529,11 +530,19 @@ def adapt_course(course_id: str, body: AdaptRequest):
 
 @app.post("/chat")
 def chat(body: ChatRequest, request: Request):
-    from backend.school import teaching_style
-    style=teaching_style(getattr(request.state,"preferences",[]))
-    if body.mode == "course" and body.course_id not in request.state.allowed:
-        raise HTTPException(403, "Cours non publié.")
-    if body.mode == "course":
+    from backend.school import chat_style, present_answer
+    preferences = getattr(request.state, "preferences", [])
+    style = chat_style(preferences)
+    context = None
+    if body.mode == "course" and body.lesson_id is not None:
+        lesson = getattr(request.state, "lessons", {}).get(body.lesson_id)
+        if not lesson or body.course_id:
+            raise HTTPException(403, "Cours non publié.")
+        context = "\n".join([lesson["ti"], lesson["r"]] +
+                            [s["t"] + " " + s["d"] for s in lesson["sl"]])
+    elif body.mode == "course":
+        if body.course_id not in request.state.allowed:
+            raise HTTPException(403, "Cours non publié.")
         if not body.course_id:
             raise HTTPException(status_code=400, detail="course_id est obligatoire en mode course.")
         row = find_course(body.course_id)
@@ -542,7 +551,7 @@ def chat(body: ChatRequest, request: Request):
                 status_code=422,
                 detail=f"Ce cours n'a pas de texte exploitable (statut : {row['status']}).",
             )
-    context = row["text"] if body.mode == "course" else None
+        context = row["text"]
     result = call_service(get_llm, "answer_auto", body.question, context, body.history, style)
 
     # On vérifie ce que l'IA a renvoyé avant de le transmettre à l'appli
@@ -551,7 +560,7 @@ def chat(body: ChatRequest, request: Request):
         raise HTTPException(status_code=502, detail="L'assistant a renvoyé une réponse invalide.")
 
     return {
-        "answer": answer,
+        "answer": present_answer(answer, preferences),
         "uncertain": result.get("uncertain", False),
         "mode": body.mode,
         "language": result["language"],

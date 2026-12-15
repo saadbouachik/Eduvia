@@ -4,6 +4,7 @@ const days=['Libre','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dima
 const tr=(fr,ar)=>S.ar?ar:fr;
 const options=(values,selected)=>values.map(v=>`<option ${v===selected?'selected':''} value="${esc(v)}">${esc(v)}</option>`).join('');
 function schoolReset(){
+  clearReading();
   groups=[];progress={};contacts=[];letters=[];thread=ops=null;reportIndex=-1;period=7;
 }
 function toolsBar(){
@@ -259,7 +260,8 @@ function quizAudio(){
   if(!quiz)return;
   const text=quiz.result?quiz.result.title+'. '+quiz.result.explanation:
     (quiz.prompt||tr('Quel est le titre de ce cours ? ','ما عنوان الدرس؟ ')+quiz.lesson.r)+'. '+quiz.choices.map((c,i)=>(i+1)+'. '+c).join('. ');
-  say(text,lg(quiz.lesson))
+  const instruction=autoVoice()&&!quiz.result?tr(' Réponds en disant le numéro de ton choix.',' قل رقم الجواب الذي اخترته.') : '';
+  say(text+instruction,lg(quiz.lesson))
 }
 function launchExercise(l){
   if(!l?.question)return startQuiz();
@@ -273,6 +275,7 @@ function schoolVoice(x){
   const n=/^\d+$/.test(last)?Number(last)-1:numbers.findIndex(words=>words.split(' ').includes(last));
   if(/^(aide|aide moi|au secours|مساعدة|عاونّي|عاوني|ساعدني)$/.test(x))voiceGuide();
   else if(/deconnexion|deconnecte|خروج/.test(x))quit();
+  else if(S.pg==='read'&&hasH('calm')&&!reading?.original&&/^(etape suivante|التالي|المرحلة التالية|etape precedente|المرحلة السابقة)$/.test(x))readingOption(/precedente|السابقة/.test(x)?-1:1);
   else if(/^(retour|رجوع|رجع)$/.test(x)){if(S.pg!=='home')back();else greet()}
   else if(/^(accueil|الرئيسية)$/.test(x)){S.h=[];S.pg='home';draw();greet()}
   else if(/mes cours|liste des cours|دروسي/.test(x)){S.f='all';if(S.pg!=='lib')go('lib');say(spokenList())}
@@ -334,6 +337,94 @@ async function describePicture(button,j){
     if(image.isConnected){field.value=data.text;field.focus();status.textContent='Relis la description avant de valider.'}
   }catch(e){status.textContent=e.message}finally{button.disabled=false}
 }
+let reading=null;
+function clearReading(){
+  reading?.request?.abort();
+  reading=null;
+}
+function prepareReading(lesson){
+  const profile=H().sort().join(',');
+  if(reading?.source===lesson&&reading.kid===S.kid&&reading.profile===profile)return;
+  clearReading();
+  const state=reading={source:lesson,kid:S.kid,profile,step:0,original:false,split:false};
+  if(S.role!=='kid'||!H().some(h=>['dys','calm','blind','audioOnly','deaf'].includes(h)))return;
+  state.active=true;
+  state.request=new AbortController();
+  const timer=setTimeout(()=>state.request?.abort(),90000);
+  postJSON('/api/reading',{id:lesson.id},state.request.signal).then(data=>{
+    if(!data.adapted||reading!==state)return;
+    state.adapted={...lesson,r:data.summary,sl:lesson.sl.map((s,i)=>({
+      ...s,t:data.slides[i].text
+    }))};
+  }).catch(()=>{state.adapted=null}).finally(()=>{
+    clearTimeout(timer);
+    state.request=null;
+    if(reading!==state||S.pg!=='read'||S.kid!==state.kid||cur()!==lesson)return;
+    const panel=$('#reading-panel');
+    if(panel){
+      const focus=panel.contains(document.activeElement)?document.activeElement.id:null;
+      panel.innerHTML=readingPanel();
+      if(focus)document.getElementById(focus)?.focus({preventScroll:true});
+      stat();
+    }
+    if(state.speak&&state.speak.id===P.id&&!state.original)readText();
+  });
+}
+function readingLesson(){
+  if(!reading||reading.source!==cur())return cur();
+  const lesson=(!reading.original&&reading.adapted)||reading.source;
+  return hasH('calm')&&!reading.original&&lesson.sl.length?
+    {...lesson,sl:[lesson.sl[reading.step]]}:lesson;
+}
+function readingOption(action){
+  stop();
+  reading.speak=null;
+  if(action==='original')reading.original=!reading.original;
+  if(action==='split')reading.split=!reading.split;
+  if(typeof action==='number')reading.step=Math.max(0,Math.min(reading.source.sl.length-1,reading.step+action));
+  $('#reading-panel').innerHTML=readingPanel();
+  if(typeof action==='number')$('#reading-step')?.focus();
+  else $('#reading-'+action)?.focus();
+  if(autoVoice())readText();
+}
+function readingTools(){
+  if(!reading.active)return '';
+  const {request,original,adapted,source,step,split}=reading;
+  const note=original?tr('Texte original','النص الأصلي'):request?tr('Minou prépare le cours…','مينو يحضّر الدرس…'):
+    adapted?tr('Texte adapté par Minou','نص مبسّط من مينو'):tr('Texte original avec aides de lecture','النص الأصلي مع وسائل القراءة');
+  const count=source.sl.length;
+  const canSplit=hasH('dys')&&source.l==='fr'&&
+    [readingLesson().r,...readingLesson().sl.map(s=>s.t)].some(t=>
+      t.toLowerCase().match(/\p{L}+/gu)?.some(w=>syllableWords.has(w)));
+  return `<div class="c reading-tools"><div class="row"><strong class="sp" role="status">${note}</strong>
+    <button id="reading-original" class="gh" onclick="readingOption('original')">${original?tr('Avec les aides','مع المساعدة'):tr('Voir l’original','النص الأصلي')}</button>
+    ${!original&&canSplit?`<button id="reading-split" aria-pressed="${split}" onclick="readingOption('split')">${tr('Syllabes','المقاطع')} ${split?'✓':''}</button>`:''}</div>
+    ${!original&&hasH('calm')&&count>1?`<div class="row steps">
+      <button class="gh" onclick="readingOption(-1)" ${step===0?'disabled':''}>${tr('Étape précédente','المرحلة السابقة')}</button>
+      <strong id="reading-step" tabindex="-1" aria-live="polite">${tr('Étape','المرحلة')} ${step+1} / ${count}</strong>
+      <button onclick="readingOption(1)" ${step===count-1?'disabled':''}>${tr('Étape suivante','المرحلة التالية')}</button></div>`:''}</div>`;
+}
+// Written syllables only. Never guess a split for an unknown word.
+const syllableWords=new Map(['ba-na-ne','to-ma-te','ca-rot-te','poi-re','pom-me','o-ran-ge','rai-sin','lé-gu-mes','a-ni-maux','mou-ton','la-pin','pa-pil-lon','pa-nier','mar-ché','sa-la-de','po-ti-ron','bro-co-li','con-com-bre','pa-ta-te','a-bri-cot','a-na-nas','fro-ma-ge','pe-tit','pe-ti-te','cou-leur','cou-leurs','é-co-le','ma-tin','ma-ti-née','so-leil','mé-té-o','jar-din','ar-ro-se','ra-ci-ne','ra-ci-nes','na-ri-nes','cho-co-lat','é-lé-phant','gi-ra-fe','che-val','ca-nard','mai-son','oi-seau','hi-ver','é-té','prin-temps','en-fant','en-fants'].map(w=>[w.replaceAll('-',''),w.split('-')]));
+function readingText(text,highlight=-1){
+  if(!hasH('dys')||reading?.original)return esc(text);
+  let end=0,html='';
+  for(const match of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)){
+    const word=match[0],start=match.index;
+    html+=esc(text.slice(end,start)).replace(/([.!?؟])\s+/gu,'$1<br>');
+    end=start+word.length;
+    const parts=reading?.split&&syllableWords.get(word.toLowerCase());
+    let pos=0;
+    const output=parts?parts.map(part=>{
+      const syllable=word.slice(pos,pos+part.length);
+      pos+=part.length;
+      return `<span>${esc(syllable)}</span>`;
+    }).join(''):esc(word);
+    const content=parts?`<span class="syllables">${output}</span>`:output;
+    html+=highlight>=start&&highlight<end?`<mark>${content}</mark>`:content;
+  }
+  return html+esc(text.slice(end));
+}
 function readerActions(l){
   const done=progress[S.kid?.id]?.courses.find(c=>c.id===l.id)?.done;
   return `<div class="row">${l.question?`<button onclick="launchExercise(cur())">${tr('Faire l’exercice','تمرين')}</button>`:''}
@@ -362,11 +453,10 @@ function followWord(position){
   if(!hasH('dys')||S.pg!=='read'||P.k!=='t')return;
   let offset=0;
   document.querySelectorAll('.txt').forEach((p,i)=>{
-    const slide=cur().sl[i],text=slide?.t||'';
+    const slide=readingLesson().sl[i],text=slide?.t||'';
     const local=position-offset;offset+=text.length+1+(autoVoice()&&slide?.d?slide.d.length+1:0);
-    if(local<0||local>=text.length){if(p.querySelector('mark'))p.textContent=text;return}
-    const end=text.slice(local).search(/\s/),stop=end<0?text.length:local+end;
-    p.innerHTML=esc(text.slice(0,local))+'<mark>'+esc(text.slice(local,stop))+'</mark>'+esc(text.slice(stop))
+    if(local<0||local>=text.length){if(p.querySelector('mark'))p.innerHTML=readingText(text);return}
+    p.innerHTML=readingText(text,local)
   })
 }
 function pulse(){

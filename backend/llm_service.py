@@ -353,19 +353,40 @@ def answer_auto(question, context, history, style=""):
         question = f"<cours>\n{scrub_personal_data(context)[:MAX_CONTEXT_CHARS]}\n</cours>\n\n{question}"
     else:
         messages.extend({"role":t.role,"content":scrub_personal_data(t.text)[:1000]} for t in history[-6:])
+    if style:
+        question = json.dumps({"question": question, "presentation": style}, ensure_ascii=False)
+        messages[0]["content"] += (
+            "\nLe dernier message est un objet JSON. Détecte la langue uniquement dans le champ "
+            "question, hors contenu du cours. Applique obligatoirement le champ presentation "
+            "à chaque élément de answer. Aucune métaphore. Relis la réponse avant de la renvoyer.")
     messages.append({"role":"user","content":question})
-    raw = _chat(messages,json_mode=True)
-    try:
-        data = _extract_json(raw)
-        lang = data["language"].strip().lower()
-        answer = data["answer"].strip()
-        if lang not in {"fr", "ar", "ary"}:
-            return {"language":"fr","answer":"Pose-moi ta question en français, en arabe ou en darija.","uncertain":True}
-        if not answer:
-            raise ValueError("Format invalide")
-        return {"language":lang,"answer":answer,"uncertain":data.get("uncertain") is True}
-    except (AttributeError,TypeError,ValueError,KeyError) as error:
-        raise LLMError("Réponse multilingue invalide.") from error
+    for attempt in range(2):
+        raw = _chat(messages,json_mode=True)
+        try:
+            return parse_chat_answer(raw, style)
+        except (AttributeError,TypeError,ValueError,KeyError) as error:
+            if attempt:
+                raise LLMError("Réponse multilingue invalide.") from error
+            messages[0]["content"] += (
+                '\nFormat impératif : {"language":"fr","answer":"texte","uncertain":false}. '
+                "Utilise la langue de la question. Écris answer en une seule chaîne de texte "
+                "avec des retours à la ligne entre les idées, sans objet imbriqué.")
+
+
+def parse_chat_answer(raw, style):
+    data = _extract_json(raw)
+    lang = data["language"].strip().lower()
+    answer = data["answer"]
+    if isinstance(answer, list):
+        if not all(isinstance(item, str) for item in answer):
+            raise ValueError("Élément de réponse invalide")
+        answer = ("\n" if style else " ").join(item.strip() for item in answer if item.strip())
+    answer = answer.strip()
+    if lang not in {"fr", "ar", "ary"}:
+        return {"language":"fr","answer":"Pose-moi ta question en français, en arabe ou en darija.","uncertain":True}
+    if not answer:
+        raise ValueError("Format invalide")
+    return {"language":lang,"answer":answer,"uncertain":data.get("uncertain") is True}
 
 
 # ------------------------------------------------------------ answer_course

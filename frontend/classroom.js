@@ -321,7 +321,7 @@ function startQuiz(){
 function exercise(){
   if(!quiz)return '';
   return `<main class="wrap"><div class="c"><h1>${esc(quiz.prompt||(S.ar?'ما عنوان الدرس؟':'Quel est le titre de ce cours ?'))}</h1>
-  <p dir="auto">${quiz.prompt?'':esc(quiz.lesson.r)}</p><button class="gh" onclick="quizAudio()">▶ ${t('Écouter')}</button> <button class="gh mic" onclick="recordVoice()">🎤 ${t('Parler')}</button></div>
+  <p dir="auto">${quiz.prompt?'':esc(quiz.lesson.r)}</p>${hasH('deaf')?'':'<button class="gh" onclick="quizAudio()">▶ '+t('Écouter')+'</button>'} <button class="gh mic" onclick="recordVoice()">🎤 ${t('Parler')}</button></div>
   <div class="g">${quiz.choices.map((v,i)=>`<button dir="auto" ${quiz.result?'disabled':''} onclick="answerQuiz(${i})">${i+1}. ${esc(v)}</button>`).join('')}</div>
   ${quiz.result?`<div class="c" role="status">${quiz.result.correct?'⭐ '+(S.ar?'أحسنت':'Bravo !'):(S.ar?'الجواب الصحيح':'La bonne réponse est')} ${esc(quiz.result.title)}<p>${esc(quiz.result.explanation)}</p> <button onclick="nextQuiz()">${S.ar?'التالي':'Continuer'}</button></div>`:''}</main>`;
 }

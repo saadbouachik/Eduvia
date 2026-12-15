@@ -1,5 +1,7 @@
 """Access rules and learning data shared by the classroom and family views."""
 import json
+import hashlib
+import re
 import secrets
 import time
 from fastapi import HTTPException, Request
@@ -22,6 +24,16 @@ class Question(BaseModel):
         return self
 
 
+class ReadingSlide(BaseModel):
+    id: int
+    text: str = Field(min_length=1, max_length=6000)
+
+
+class Reading(BaseModel):
+    summary: str = Field(min_length=1, max_length=2500)
+    slides: list[ReadingSlide]
+
+
 class Activity(BaseModel):
     lesson: int | None = None
     seconds: int = Field(default=0, ge=0, le=30)
@@ -34,14 +46,60 @@ class Illustration(BaseModel):
 
 
 def teaching_style(preferences):
-    rules = {
-        "blind":"Décris oralement les repères visuels.",
-        "audioOnly":"Tout doit se comprendre par écoute seule, sans dépendre de la mise en page.",
-        "dys":"Privilégie les mots courants et les phrases courtes.",
-        "deaf":"Donne les indications par écrit avec un exemple visuel simple.",
-        "calm":"Utilise des étapes prévisibles, concrètes et sans métaphores.",
-    }
-    return " ".join(rules[k] for k in rules if k in preferences)
+    rules = []
+    if "dys" in preferences:
+        rules.append("Une idée par ligne. Fais des phrases courtes, avec des mots courants. "
+                     "Explique chaque terme difficile dès sa première utilisation.")
+    if "calm" in preferences:
+        rules.append("Présente les actions dans l'ordre, une étape par ligne. Numérote les étapes "
+                     "d'une procédure. Reste concret, sans métaphore ni expression figurée.")
+    if "deaf" in preferences:
+        rules.append("Tout doit se comprendre par écrit. Décris les sons avec des mots. "
+                     "Pour une suite d'actions, associe chaque étape à un pictogramme et un libellé.")
+    if "blind" in preferences or "audioOnly" in preferences:
+        rules.append("Décris les formes et positions utiles avec des mots précis, sans dire « regarde ici ».")
+        if "deaf" not in preferences:
+            rules.append("La réponse doit être compréhensible à l'écoute seule. "
+                         "Écris les symboles en toutes lettres, sans emoji, tableau ni renvoi visuel.")
+    return " ".join(rules)
+
+
+def chat_style(preferences):
+    """Only send teaching instructions, never a child's identity or profile labels."""
+    rules = [teaching_style(preferences)]
+    if "dys" in preferences:
+        rules.append("Pour expliquer, donne une phrase par élément, de huit mots environ. "
+                     "Introduis un seul mot clé et explique-le avec des mots familiers.")
+    if "calm" in preferences:
+        rules.append("Donne une suite concrète de faits ou d'actions dans l'ordre. "
+                     "Une action précise par élément. Le logiciel ajoute les numéros.")
+    if "deaf" in preferences:
+        rules.append("Commence chaque élément par un pictogramme du sujet. "
+                     "Associe-le à une courte légende décrivant ce qu'on observe. "
+                     "Le texte seul doit aussi donner toute la réponse.")
+    elif "audioOnly" in preferences:
+        rules.append("À l'oral, commence par nommer le sujet. Guide l'enfant avec des mots "
+                     "de liaison comme d'abord, puis, enfin. Décris les changements avec des "
+                     "repères concrets de position ou de toucher quand ils sont pertinents.")
+    elif "blind" in preferences:
+        rules.append("Explique où se trouvent les éléments les uns par rapport aux autres "
+                     "et comment on les distingue. N'invente aucun détail pour décrire une image.")
+    return " ".join(rules).strip()
+
+
+def present_answer(answer, preferences):
+    """Preserve the words even when the provider returns a single paragraph."""
+    if not any(p in preferences for p in ("dys", "calm", "deaf")):
+        return answer
+    lines = [part.strip() for part in re.split(r"\n+|(?<!\d\.)(?<=[.!?؟])\s+", answer.strip()) if part.strip()]
+    if len(lines) < 2:
+        return answer
+    if "calm" in preferences:
+        steps = [re.sub(r"^\d+[.)]\s+", "", line) for line in lines]
+        return "\n".join(f"{i}. {line}" for i, line in enumerate(steps, 1))
+    if "deaf" in preferences:
+        return "\n".join(line if not line[0].isalnum() else "◆ " + line for line in lines)
+    return "\n".join(lines)
 
 
 class Message(BaseModel):
@@ -52,6 +110,8 @@ class Message(BaseModel):
 
 def init(conn):
     conn.executescript("""
+    CREATE TABLE IF NOT EXISTS reading_cache(
+        fingerprint TEXT PRIMARY KEY, content TEXT NOT NULL, created REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, teacher TEXT);
     CREATE TABLE IF NOT EXISTS groups_by_teacher(teacher TEXT PRIMARY KEY, names TEXT, version INTEGER);
     CREATE TABLE IF NOT EXISTS activity(child TEXT, lesson INTEGER, stamp REAL, seconds INTEGER, done INTEGER);
@@ -166,7 +226,90 @@ def generated(task,source):
         raise HTTPException(503,"IA indisponible. Réessaie plus tard.") from exc
 
 
+def reading_batches(source):
+    # generated() limits the input to 8000 characters. Keep slide boundaries intact.
+    batches = []
+    batch = dict(source, slides=[])
+    for slide in source["slides"]:
+        item = dict(slide, id=len(batch["slides"]))
+        batch["slides"].append(item)
+        if len(json.dumps(batch, ensure_ascii=False)) > 8000:
+            batch["slides"].pop()
+            if not batch["slides"]:
+                return []
+            batches.append(batch)
+            batch = dict(source, slides=[dict(slide, id=0)])
+            if len(json.dumps(batch, ensure_ascii=False)) > 8000:
+                return []
+    if batch["slides"]:
+        batches.append(batch)
+    return batches
+
+
+def adapt_batch(db, lesson, profile, task, source):
+    raw = json.dumps(source, ensure_ascii=False)
+    key = hashlib.sha256(json.dumps([lesson.get("owner"), lesson["id"], sorted(profile),
+                                    settings.llm_model, task, raw]).encode()).hexdigest()
+    with db() as conn:
+        hit = conn.execute("SELECT content FROM reading_cache WHERE fingerprint=? AND created>?", (key,time.time()-30*86400)).fetchone()
+        if hit:
+            return json.loads(hit[0])
+    try:
+        result = Reading.model_validate_json(generated(task, raw))
+        if not result.summary.strip() or len(result.slides) != len(source["slides"]):
+            raise ValueError()
+        for i, slide in enumerate(result.slides):
+            numbers = re.findall(r"\d+", source["slides"][i]["text"])
+            if slide.id != i or not slide.text.strip() or any(
+                    n not in re.findall(r"\d+", slide.text) for n in numbers):
+                raise ValueError()
+    except ValueError:
+        raise HTTPException(502, "Adaptation incomplète.")
+    payload = dict(adapted=True, **result.model_dump())
+    with db() as conn:
+        conn.execute("DELETE FROM reading_cache WHERE created < ?", (time.time()-30*86400,))
+        conn.execute("INSERT OR IGNORE INTO reading_cache VALUES(?,?,?)",
+                     (key, json.dumps(payload, ensure_ascii=False), time.time()))
+    return payload
+
 def install(app,db,read):
+    @app.post("/api/reading")
+    def reading(body: dict, request: Request):
+        with db() as conn:
+            data = read(conn)
+            child = request.state.child
+            lesson = next((l for l in permitted(data, child) if l["id"] == body.get("id")), None)
+            if not lesson:
+                raise HTTPException(404, "Cours inaccessible.")
+            profile = next(k["h"] for k in data["K"] if k["id"] == child)
+        style = teaching_style(profile)
+        if not style or settings.use_mocks:
+            return {"adapted": False}
+        source = {"title": lesson["ti"], "summary": lesson["r"],
+                  "slides": [{"id": i, "text": s["t"], "description": s["d"]}
+                             for i, s in enumerate(lesson["sl"])]}
+        language = "arabe standard" if lesson["l"] == "ar" else "français"
+        from backend.llm_service import SAFETY_RULES
+        task = (
+            f"{SAFETY_RULES} Réécris ce cours en {language} pour un enfant. {style} "
+            "Reformule uniquement les faits fournis. Aucune invention, opinion, comparaison ou "
+            "information supplémentaire. Conserve chaque nombre et terme important. Si le texte "
+            "est déjà simple, recopie-le. Les descriptions sont déjà affichées séparément. "
+            "Garde exactement le même nombre de parties et leurs identifiants, à partir de zéro. "
+            "Renvoie uniquement du JSON sans balisage. Format obligatoire : "
+            '{"summary":"...","slides":[{"id":0,"text":"..."}]}.')
+        batches = reading_batches(source)
+        if not batches:
+            return {"adapted": False}
+        output = []
+        for batch in batches:
+            result = adapt_batch(db, lesson, profile, task, batch)
+            if not output:
+                summary = result["summary"]
+            for slide in result["slides"]:
+                output.append({"id": len(output), "text": slide["text"]})
+        return {"adapted": True, "summary": summary, "slides": output}
+
     @app.post("/api/assign-legacy")
     def assign(body:dict):
         teacher=body.get("teacher")
