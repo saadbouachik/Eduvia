@@ -1,9 +1,26 @@
 import os
+os.environ["DATABASE_URL"] = ""  # Keep test accounts off the shared server.
 import tempfile
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 import main
+
+
+class MobileTests(unittest.TestCase):
+    def test_public_install_files(self):
+        from io import BytesIO
+        from PIL import Image
+        client = TestClient(main.app)
+        manifest = client.get('/manifest.webmanifest').json()
+        self.assertEqual(manifest['display'], 'standalone')
+        self.assertIn('/manifest.webmanifest', client.get(manifest['start_url']).text)
+        for icon in manifest['icons']:
+            with Image.open(BytesIO(client.get(icon['src']).content)) as image:
+                self.assertEqual(icon['sizes'], '%dx%d' % image.size)
+        for path in ['/sw.js', '/mobile.js']:
+            self.assertIn('javascript', client.get(path).headers['content-type'])
+        self.assertIn(client.get('/api/class').status_code, (401, 403))
 
 
 class ClassroomTests(unittest.TestCase):

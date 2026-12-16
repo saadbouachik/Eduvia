@@ -121,7 +121,8 @@ def install(app, db):
     public.update(passkeys.LOGIN)
     public.update({recovery.REQUEST,recovery.VERIFY})
     recovery.install(app,db,digest)
-    public.add("/eduvia.png")
+    public.update({"/eduvia.png", "/manifest.webmanifest", "/mobile.js", "/sw.js",
+                   "/icon/192.png", "/icon/512.png"})
     public.add("/school.js")
     public.add("/lessons.js")
 

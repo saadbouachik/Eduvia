@@ -1,5 +1,9 @@
 <!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Eduvia</title><link rel="icon" type="image/png" href="/eduvia.png"><link rel="apple-touch-icon" href="/eduvia.png">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;700&family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#141838">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script defer src="/mobile.js"></script>
 <style>
 :root{--bg:#141838;--cd:#222a66;--tx:#f1f0ff;--vi:#6d5be8;--or:#e8741f;--mi:#1f9e82;--su:#ffd84d;--pk:#e8456b;--fs:1;--ls:0}
 :root[data-day]{--bg:#f5f3ff;--cd:#fff;--tx:#1d2566}
@@ -128,6 +132,12 @@ meter{accent-color:var(--mi);max-width:32%}
 .blind .scene img{max-height:50vh;width:100%;object-fit:contain}
 .deaf .desc{border-inline-start:5px solid var(--mi);padding-inline-start:1em}
 .calm .reading-tools:has(.steps)~.sl h3{display:none}.calm .steps strong:focus{outline:3px solid var(--mi)}
+@media(max-width:899px){
+ .tb{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+ .dock{bottom:calc(83px + env(safe-area-inset-bottom,0px))}
+ #install-app{margin:20px auto;min-height:48px}
+}
+#install-app[hidden]{display:none}
 </style></head><body><div id="mic-strip" hidden>
  <div class="mic-pill"><span role="status" id="mic-label"></span><div aria-hidden="true" id="mic-wave"></div>
  <button type="button" id="mic-end" onclick="recordVoice()" aria-label="Arrêter le micro"></button></div>
@@ -766,7 +776,7 @@ function pages(){const p=S.pg;
  if(S.role==='teacher'&&p==='planning')return planning();
  if(S.role==='teacher'&&p==='catalog')return lessonCatalog();
  if(S.role==='parent')return '<main class="wrap"><h1>'+labelRole('parent')+'</h1>'+toolsBar()+report(true)+'</main>';
- if(p=='wel')return `<div class="wrap" style="text-align:center"><img width="96" height="96" style="object-fit:contain" src="${esc(brand.logo||'/eduvia.png')}" alt=""><h1>${esc(brand.name)}</h1>${keyWelcome()}<div class="g" style="max-width:520px;margin:auto"><button class="big or" onclick="go('kl')"><i>🧒</i>${S.ar?'الاسم والرقم':'Prénom et identifiant'}</button><button class="big mi" onclick="go('doors')"><i>👥</i>${S.ar?'فضاء الكبار':'Espace adulte'}</button></div></div>`;
+ if(p=='wel')return `<div class="wrap" style="text-align:center"><img width="96" height="96" style="object-fit:contain" src="${esc(brand.logo||'/eduvia.png')}" alt=""><h1>${esc(brand.name)}</h1>${keyWelcome()}<div class="g" style="max-width:520px;margin:auto"><button class="big or" onclick="go('kl')"><i>🧒</i>${S.ar?'الاسم والرقم':'Prénom et identifiant'}</button><button class="big mi" onclick="go('doors')"><i>👥</i>${S.ar?'فضاء الكبار':'Espace adulte'}</button></div><button id="install-app" hidden class="vi" onclick="installEduvia()">${S.ar?'تثبيت التطبيق':'Installer Eduvia'}</button></div>`;
  if(p=='kl')return `<div class="wrap" style="max-width:480px"><div class="c"><h2>${t('Je suis un enfant')}</h2><div class="row"><input id="kn" class="sp" placeholder="${t('Prénom')}" autocomplete="off"></div><div class="row"><input id="ki" class="sp" placeholder="${t('Identifiant')}" inputmode="numeric" onkeydown="if(event.key=='Enter')kidLogin()"></div><button class="or" onclick="kidLogin()">${t('Entrer')}</button></div></div>`;
  if(p=='pin')return `<div class="wrap" style="text-align:center"><h2>Code administrateur</h2><h1>${'•'.repeat(S.pn.length)||'—'}</h1><div class="pin">${[1,2,3,4,5,6,7,8,9,'⌫',0,'✔'].map(k=>`<button class="${k=='✔'?'mi':'gh'}" onclick="pinK('${k}')">${k}</button>`).join('')}</div><p><button class="gh" onclick="S.pn='';go('recover')">Code oublié ?</button></p></div>`;
  if(p=='recover')return `<div class="wrap" style="max-width:480px"><div class="c"><h1>Code oublié ?</h1><p>Saisis l’adresse e-mail enregistrée pour recevoir un code de récupération.</p><form onsubmit="recoverCode(event)"><label for="recovery-email">Adresse e-mail</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required style="width:100%;margin:12px 0"><button type="submit" class="mi">Recevoir le code par e-mail</button></form><p id="recovery-status" role="status"></p>

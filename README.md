@@ -12,6 +12,40 @@ adaptation, chat, voix et commandes.
 
 Documentation interactive : http://localhost:8000/docs
 
+## Installer Eduvia sur un téléphone
+
+Servir FastAPI à la racine d’un domaine HTTPS accessible au téléphone.
+Définir `WEBAUTHN_ORIGIN` sur l’origine exacte, par exemple
+`https://edu.exemple.org`, pour les clés d’accès. Activer `COOKIE_SECURE=true`.
+Le serveur doit rester disponible pour les comptes, les cours et Minou.
+Sur le téléphone, `localhost` désigne le téléphone lui-même.
+
+- Android avec Chrome — ouvrir le site puis toucher « Installer Eduvia »
+  si le bouton apparaît, ou utiliser le menu « Ajouter à l’écran d’accueil ».
+- iPhone avec Safari — ouvrir le site, toucher Partager, puis « Sur l’écran
+  d’accueil » et « Ajouter ». Activer l’ouverture en app web si proposée.
+
+Le service worker affiche une page de reconnexion si le serveur est
+injoignable au lancement. Il ne conserve aucun cours ni compte hors ligne.
+
+## Base partagée Supabase
+
+Installer les dépendances avec `python -m pip install -r requirements.txt`.
+Dans le fichier local `.env` du serveur, définir `DATABASE_URL` avec l’URI
+PostgreSQL du Session pooler (port 5432). Encoder les caractères réservés
+du mot de passe dans l’URI. Ne jamais publier ce fichier ni placer cette
+variable dans le navigateur. Redémarrer le serveur après chaque changement.
+
+Au démarrage, Eduvia initialise le schéma privé `eduvia` avec une connexion
+chiffrée. Une erreur de connexion interrompt le démarrage. Si la variable
+est vide ou absente, Eduvia utilise SQLite dans `NOUR_DATA_DIR`.
+Le changement de base ne copie aucun compte, cours ou fichier existant.
+Pour plusieurs utilisateurs, privilégier un seul serveur Eduvia accessible
+en HTTPS, avec son répertoire `storage/` persistant.
+
+Les sauvegardes SQLite automatiques sont désactivées en mode PostgreSQL.
+Prévoir séparément la sauvegarde du schéma et celle des fichiers.
+
 ## Organisation du projet
 
 Lancer les commandes depuis la racine du dépôt.

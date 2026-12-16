@@ -185,7 +185,7 @@ def summary(conn,data,kid):
     daily=[dict(row) for row in conn.execute("""
         SELECT day,sum(seconds) AS seconds,sum(total) AS total,sum(wins) AS wins FROM (
         SELECT CAST(stamp/86400 AS INTEGER) AS day,seconds,0 AS total,0 AS wins FROM activity WHERE child=?
-        UNION ALL SELECT CAST(stamp/86400 AS INTEGER),0,1,correct FROM results WHERE child=?)
+        UNION ALL SELECT CAST(stamp/86400 AS INTEGER),0,1,correct FROM results WHERE child=?) AS totals
         GROUP BY day ORDER BY day DESC LIMIT 366""",(child,child))]
     return {"courses":courses,"daily":daily}
 
@@ -339,7 +339,7 @@ def install(app,db,read):
             conn.execute("UPDATE documents SET teacher=? WHERE teacher IS ?",(teacher,source))
             conn.execute("INSERT OR REPLACE INTO classroom VALUES(1,?)",(json.dumps(data),))
             conn.execute("""INSERT INTO groups_by_teacher VALUES(?,?,1)
-                ON CONFLICT(teacher) DO UPDATE SET version=version+1,names=excluded.names""",(teacher,json.dumps(names)))
+                ON CONFLICT(teacher) DO UPDATE SET version=groups_by_teacher.version+1,names=excluded.names""",(teacher,json.dumps(names)))
         return {"ok":True}
 
     @app.post("/api/activity")

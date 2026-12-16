@@ -51,6 +51,31 @@ def frontend(request: Request):
             return RedirectResponse(local + "/", status_code=307)
     return FileResponse(FRONTEND / "index.html")
 
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    return FileResponse(FRONTEND / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/mobile.js", include_in_schema=False)
+@app.get("/sw.js", include_in_schema=False)
+def mobile_script(request: Request):
+    name = request.scope["route"].path.lstrip("/")
+    return FileResponse(FRONTEND / name, media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/icon/{size}.png", include_in_schema=False)
+def mobile_icon(size: int):
+    from PIL import Image
+    from fastapi.responses import Response
+    if size not in (192, 512):
+        raise HTTPException(404)
+    with Image.open(FRONTEND / "eduvia.png") as logo:
+        buffer = io.BytesIO()
+        logo.resize((size, size), Image.Resampling.LANCZOS).save(buffer, "PNG")
+    return Response(buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+
 @app.get("/classroom.js", include_in_schema=False)
 def classroom_script():
     return FileResponse(FRONTEND / "classroom.js", media_type="text/javascript")
@@ -119,11 +144,18 @@ async def unexpected_error_handler(request: Request, exc: Exception):
     return error_response(500, "INTERNAL_ERROR", "Une erreur inattendue s'est produite.")
 
 
-# ---------- Base de données (SQLite) ----------
+# ---------- Base de données (SQLite / PostgreSQL) ----------
+
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
 @contextmanager
 def db():
     """Ouvre la base, la referme toujours proprement à la fin."""
+    if DATABASE_URL:
+        from backend.postgres import connection
+        with connection(DATABASE_URL) as conn:
+            yield conn
+        return
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:

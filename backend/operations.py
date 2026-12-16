@@ -41,6 +41,8 @@ def init(conn):
 
 
 def daily(db,root):
+    if os.getenv("DATABASE_URL"):
+        return  # backup.py only handles SQLite.
     day=date.today().isoformat()
     with db() as conn:
         if not conn.execute("INSERT OR IGNORE INTO snapshots VALUES(?,?)",(day,"En cours")).rowcount:
@@ -122,7 +124,7 @@ def install(app,db):
         with db() as conn:
             def records(where,limit=25):
                 return [dict(row) for row in conn.execute(
-                    "SELECT * FROM events WHERE "+where+" ORDER BY rowid DESC LIMIT ?",(limit,))]
+                    "SELECT * FROM events WHERE "+where+" ORDER BY stamp DESC LIMIT ?",(limit,))]
             def health(mock,where):
                 hits=records(where,1)
                 if mock:
@@ -136,7 +138,7 @@ def install(app,db):
                 cost=(inc*float(os.environ["LLM_INPUT_USD_M"])+out*float(os.environ["LLM_OUTPUT_USD_M"]))/1e6
             except (TypeError,ValueError,KeyError):
                 cost=None
-            return dict(events=records("1"),errors=records("status>=400"),calls=calls or 0,
+            return dict(events=records("1=1"),errors=records("status>=400"),calls=calls or 0,
                         incoming=inc or 0,outgoing=out or 0,cost=cost,audioCalls=audio,
                         llm=health(settings.use_mocks,"calls>0 OR action IN ('POST /chat','POST /api/generate','POST /api/advice')"),
                         audio=health(USE_MOCK_AUDIO,"action LIKE 'POST /voice/%'"),

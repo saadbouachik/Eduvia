@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+os.environ["DATABASE_URL"] = ""  # Keep test accounts off the shared server.
 import secrets
 import tempfile
 import unittest
