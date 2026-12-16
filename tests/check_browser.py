@@ -120,6 +120,35 @@ def check(root):
         }""")
         child.locator(".sl").first.wait_for()
         child.wait_for_function("document.querySelector('h1 .course-icon')?.naturalWidth>0")
+        child.evaluate("go('chat')")
+        from unittest.mock import patch
+        from base64 import b64encode
+        from backend.illustrations import Scene
+        scene=Scene(allowed=True, scene="A dolphin", caption="Un dauphin dans la mer.")
+        with patch("backend.illustrations.prepare_scene",return_value=scene), \
+             patch("backend.illustrations.credentials",return_value=("url","token")), \
+             patch("backend.illustrations.generate",return_value=b64encode(fixture).decode()) as photos:
+            child.locator("#ci").fill("Minou, génère une photo de dauphin")
+            child.locator("#ci").press("Enter")
+            child.wait_for_function("document.querySelector('#cb img')?.naturalWidth>0")
+            child.evaluate("onVoice('Montre-moi une image de dauphin')")
+            child.wait_for_function("document.querySelectorAll('#cb img').length===2")
+            assert photos.await_count==2
+            child.evaluate("stop()")
+        chat_mic=child.locator("[data-chat-mic]")
+        child.evaluate("""()=>{
+          window.fakeMicrophone=navigator.mediaDevices.getUserMedia;
+          navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('blocked','NotAllowedError')};
+        }""")
+        chat_mic.click()
+        child.get_by_text("Micro bloqué",exact=False).wait_for()
+        child.evaluate("()=>{navigator.mediaDevices.getUserMedia=window.fakeMicrophone}")
+        chat_mic.click()
+        child.locator("#mic-strip").wait_for()
+        assert chat_mic.get_attribute("aria-pressed")=="true"
+        chat_mic.click()
+        child.wait_for_function("!recording && !S.mic")
+        child.evaluate("back()")
         child.locator(".wrap .mic").first.click()
         child.locator("#mic-strip").wait_for()
         child.evaluate("async()=>{await sourceContext.resume();volumeNode.gain.value=.2}")
@@ -245,7 +274,6 @@ def check(root):
         child.get_by_text("Faire l’exercice").click()
         child.get_by_text("1. Le brocoli",exact=True).click()
         child.get_by_text("Le brocoli a une tige",exact=False).wait_for()
-        from unittest.mock import patch
         from backend.services import MockLLM
         with patch.object(main,"get_llm",return_value=MockLLM()):
             languages=child.evaluate("""async()=>{

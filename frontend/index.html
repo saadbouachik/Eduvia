@@ -325,6 +325,10 @@ function showMeter(owner,analyser){
  meterOwner=owner;
  const strip=$('#mic-strip'),wave=$('#mic-wave'),end=$('#mic-end');
  const manual=owner===recording;
+ if(!owner.meterShown){
+  owner.meterShown=true;
+  voiceNotice(S.ar?'أنا أستمع، تكلم الآن':'Micro activé. Je t’écoute.');
+ }
  $('#mic-label').textContent=manual?(S.ar?'تسجيل':'Enregistrement'):(S.ar?'أستمع':'À l’écoute');
  end.title=manual||owner===autoMicSession?(S.ar?'إنهاء التسجيل وإرساله':'Terminer et transcrire'):(S.ar?'إيقاف الميكروفون':'Arrêter le micro');
  end.setAttribute('aria-label',end.title);
@@ -383,22 +387,45 @@ function voiceNotice(text){
  box.textContent=text;box.hidden=!text;
  if(text)voiceNoticeTimer=setTimeout(()=>{box.hidden=true;box.textContent=''},10000);
 }
+function micFailure(error){
+ const reason={
+  NotAllowedError:"Micro bloqué. Ouvre les paramètres du site à gauche de l’adresse, autorise le micro puis recharge la page.",
+  NotFoundError:"Aucun micro détecté. Vérifie le périphérique d’entrée dans les paramètres de son.",
+  NotReadableError:"Micro inaccessible. Ferme les applications qui utilisent le micro et réessaie.",
+  SecurityError:"Accès au micro bloqué par le navigateur."
+ };
+ voiceNotice(reason[error?.name]||"Le micro ne démarre pas. Vérifie les autorisations du navigateur et du système.");
+}
 async function recordVoice(){
- if(welcomeKid){stopUser();return}
+ if(welcomeKid){
+  clearTimeout(welcomeTimer);welcomeKid=null;stopUser();
+  startAutoTranscription();return
+ }
+ if(recording&&!S.mic&&recording.recorder?.state==='inactive'){
+  recording.submit=false;recording.endConversation=true;recording=null;
+  stopChat();
+ }
+ if(!S.mic&&P.on)stopUser();
  if(autoMicSession){
   const session=autoMicSession;
   if(session.recorder?.state==='recording'&&session.segmentHasSpeech){
    session.finish=true;
    session.recorder.stop();
-  }else stopAutoTranscription();
+  }else{
+   stopAutoTranscription();
+   voiceNotice(S.ar?'الميكروفون متوقف':'Micro désactivé. Appuie sur Parler pour le réactiver.');
+  }
   return
  }
  if(recording||S.mic){
   if(recording)recording.endConversation=true;
   stopRecording(recording?.recorder?.state==='recording'&&(!recording.levelTimer||!!recording.segmentHasSpeech));
-  if(REC)listen(0);return
+  if(REC)listen(0);
+  if(!recording?.submit)voiceNotice(S.ar?'الميكروفون متوقف':'Micro désactivé.');
+  return
  }
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){listen(1);return}
+ voiceNotice(S.ar?'اسمح باستخدام الميكروفون':'Activation du micro… Autorise son utilisation si le navigateur le demande.');
  const capture={submit:false,role:S.role,kid:S.kid,token:S.tok};recording=capture;S.mic=1;mi();
  let stream;
  try{
@@ -425,7 +452,7 @@ async function recordVoice(){
   hideMeter(capture);
   stream?.getTracks().forEach(track=>track.stop());
   if(recording!==capture)return;
-  recording=null;S.mic=0;mi();toast('Micro indisponible. Vérifie les autorisations et le périphérique audio.');
+  recording=null;S.mic=0;mi();micFailure(error);
  }
 }
 async function transcribeAudio(blob,capture){
@@ -476,6 +503,7 @@ function startAutoTranscription(){
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!(window.AudioContext||window.webkitAudioContext)){listen(1);return}
  const session={active:true,role:S.role,kid:S.kid,stream:null,recorder:null,timer:null,levelTimer:null,loudSamples:0,segmentHasSpeech:false};
  autoMicSession=session;S.mic=1;mi();
+ voiceNotice(S.ar?'اسمح باستخدام الميكروفون':'Activation du micro… Autorise son utilisation si le navigateur le demande.');
  navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
   if(autoMicSession!==session||!session.active){stream.getTracks().forEach(track=>track.stop());return}
   session.stream=stream;monitorAutoSpeech(session);startAutoSegment(session);
@@ -483,7 +511,7 @@ function startAutoTranscription(){
   stream.getAudioTracks().forEach(track=>track.addEventListener('ended',()=>{if(autoMicSession===session)stopAutoTranscription()}));
  }).catch(error=>{
   if(autoMicSession!==session)return;
-  stopAutoTranscription();toast('Micro indisponible. Vérifie les autorisations et le périphérique audio.');
+  stopAutoTranscription();micFailure(error);
  });
 }
 function startAutoSegment(session){
@@ -522,7 +550,7 @@ function startAutoSegment(session){
  try{recorder.start();session.timer=setTimeout(()=>{if(session.recorder===recorder&&recorder.state==='recording')recorder.stop()},15000)}
  catch(error){if(session.recorder===recorder)session.recorder=null;stopAutoTranscription();toast('Enregistrement impossible. Vérifie ton micro.')}
 }
-function mi(){document.querySelectorAll('.mic').forEach(b=>{b.classList.toggle('on',!!S.mic);b.setAttribute('aria-pressed',String(!!S.mic));b.setAttribute('aria-label',S.mic?'Désactiver le micro':'Activer le micro');b.title=S.mic?'Désactiver le micro':'Activer le micro'});const d=$('#ds');if(d)d.textContent=S.mic?'🎤':''}
+function mi(){document.querySelectorAll('.mic').forEach(b=>{b.classList.toggle('on',!!S.mic);b.setAttribute('aria-pressed',String(!!S.mic));b.setAttribute('aria-label',S.mic?'Désactiver le micro':'Activer le micro');b.title=S.mic?'Désactiver le micro':'Activer le micro';if(b.hasAttribute('data-chat-mic'))b.textContent=S.mic?(S.ar?'⏹ إيقاف':'⏹ Couper le micro'):'🎤 '+t('Parler')});const d=$('#ds');if(d)d.textContent=S.mic?'🎤':''}
 function scheduleListenRetry(R){if(listenRetry||!S.mic)return;const delay=listenRetryDelay;listenRetryDelay=Math.min(listenRetryDelay*2,5000);listenRetry=setTimeout(()=>{listenRetry=null;if(S.mic&&!REC&&!recording)startListen(R)},delay)}
 function startListen(R){if(!S.mic||REC||recording)return;const r=new R();r.lang=S.ar?'ar-MA':'fr-FR';r.continuous=true;r.interimResults=false;REC=r;
  r.onaudiostart=()=>{if(REC===r)showMeter(r,null)};
@@ -539,6 +567,7 @@ const QW=/^(c est quoi|qu est ce|quel|quelle|pourquoi|comment|combien|qui |ou |q
 function echo(x){if(!(P.on||Date.now()-P.t<2500))return false;const w=x.split(' '),s=new Set(nz(P.txt).split(' '));return w.length>=2&&w.filter(a=>s.has(a)).length/w.length>=.8}
 function onVoice(raw){if(S.role!='kid')return;raw=raw.replace(/^\s*(hey |dis |oh )?minou[\s,]+/i,'');const x=nz(raw);if(!x||echo(x))return;
  lastAction=Date.now();
+ if(wantsPhoto(raw))return send(raw,1);
  if(/^(?:ما|ماذا|لماذا|كيف|كم|متى|اين|شنو|اشنو|علاش|كيفاش|شحال|واش|chno|3lach|kifach|ch7al|what|why|how|where|when|who|que|como|donde|pourquoi|comment|combien)(?: |$)/.test(x)){return send(raw,1)}
  if(schoolVoice(x))return;
  if(chatCommandCandidate(raw)){return send(raw,1)}
@@ -583,9 +612,17 @@ function chatCommand(raw){
  }
  return null;
 }
-function chatR(){const h=S.chat.map((m,i)=>`<div class="bub ${m.w}" dir="auto" lang="${esc(m.lang||lgOf(m.x))}">${esc(m.x)}${m.image?`<img style="display:block;max-width:100%;max-height:45vh" src="data:image/jpeg;base64,${m.image}" alt="${esc(m.x)}">`:''}${m.w=='bot'&&!hasH('deaf')?`<button class="gh" onclick="say(clean(S.chat[${i}].x),replyVoice(S.chat[${i}].lang))" aria-label="Écouter">🔊</button>`:''}</div>`).join('')+(S.busy?'<div class="bub bot">…</div>':'');document.querySelectorAll('.cb').forEach(c=>{c.innerHTML=h;c.scrollTop=1e6})}
+function chatR(){const h=S.chat.map((m,i)=>`<div class="bub ${m.w}" dir="auto" lang="${esc(m.lang||lgOf(m.x))}">${esc(m.x)}${m.image?`<img style="display:block;max-width:100%;max-height:45vh" src="data:image/jpeg;base64,${m.image}" alt="${esc(m.x)}">`:''}${m.w=='bot'&&!hasH('deaf')?`<button class="gh" onclick="say(clean(S.chat[${i}].x),replyVoice(S.chat[${i}].lang))" aria-label="Écouter">🔊</button>`:''}</div>`).join('')+(S.busy?'<div class="bub bot" role="status">'+(S.busy==='photo'?(S.ar?'أجهّز الصورة…':'Je prépare ta photo…'):'…')+'</div>':'');document.querySelectorAll('.cb').forEach(c=>{c.innerHTML=h;c.scrollTop=1e6})}
 function dockX(){const d=$('#dock');d&&d.classList.toggle('cl',!S.dx)}
 function sendFrom(id){const i=$('#'+id);send(i.value);i.value=''}
+function wantsPhoto(text){
+ const x=nz(text).replace(/^(?:minou|مينو) /,'');
+ if(/^(?:comment|pourquoi|explique|decris|lis|ne |how |كيف |اشرح|صف )/.test(x))return false;
+ const photo=/\b(?:photos?|images?|illustrations?|dessins?|pictures?)\b/.test(x);
+ return /^(?:(?:peux tu|tu peux|pourrais tu|est ce que tu peux) )?(?:me )?(?:dessine|dessiner) /.test(x)||
+  (photo&&(/\b(?:generer?|creer?|fais|faire|montre|montrer|affiche|donne|envoie|veux|voudrais|souhaite|genere|generate|show|create)\b/.test(x)||/^(?:(?:une|la) )?(?:photo|image|illustration) (?:de|du|des|d) /.test(x)))||
+  /(?:ارسم|رسم ليا|رسمني|صايب|وريني|اعطيني|بغيت|انشئ|انشي|ولد|اريد|اعرض).*(?:صورة|صوره|تصويرة|رسمة)|^(?:ارسم|رسم ليا|صورة ل)/.test(x);
+}
 let chatRequest=null;
 async function illustrate(){
  const menu=$('#topic');
@@ -597,7 +634,7 @@ async function illustrate(){
   const result=await postJSON('/api/illustration',{topic:menu.value},request.signal);
   if(chatRequest===request)S.chat.push({w:'bot',x:caption,image:result.image});
  }catch(e){
-  if(chatRequest===request)S.chat.push({w:'bot',error:true,x:S.ar?'???? ????? ?????? ????.':e.message});
+  if(chatRequest===request)S.chat.push({w:'bot',error:true,x:S.ar?'تعذر إنشاء الصورة الآن.':e.message});
  }finally{
   if(chatRequest===request){chatRequest=null;S.busy=0;chatR()}
  }
@@ -607,20 +644,22 @@ function stopChat(){
  S.busy=0;stopUser();chatR();
 }
 async function send(q,v){q=(q||'').trim();if(!q||S.busy)return;const rd=!hasH('deaf')&&(v||autoVoice()),tk=S.tok,pg=S.pg,cu=S.cur;let R=null;
- const command=chatCommand(q);
+ const photo=S.role==='kid'&&wantsPhoto(q);
+ const command=photo?null:chatCommand(q);
  if(command!==null){const lang=commandLanguage(nz(q));S.chat.push({w:'me',x:q},{w:'bot',x:command,lang});S.dx=true;dockX();chatR();if(rd&&!(autoVoice()&&S.pg==='read'&&P.k==='t'&&P.on))say(clean(command),replyVoice(lang));return}
  if(rd&&P.on&&!P.pau&&/^[td]/.test(P.k)){R={txt:P.txt,pos:P.pos,lg:P.lg,k:P.k};pause()}
  const request=new AbortController();chatRequest=request;
- S.chat.push({w:'me',x:q});S.busy=1;S.dx=true;dockX();chatR();let a,lang;
+ S.chat.push({w:'me',x:q,photo});S.busy=photo?'photo':1;S.dx=S.pg!=='chat';dockX();chatR();let a,lang,image;
  try{const lesson=cur(),courseId=S.pg=='read'?lesson?.course_id:null;
- const history=S.chat.slice(0,-1).filter(m=>!m.error&&!m.image).slice(-20).map(m=>({role:m.w=='me'?'user':'assistant',text:m.x}));
+ const history=S.chat.slice(0,-1).filter(m=>!m.error&&!m.image&&!m.photo).slice(-20).map(m=>({role:m.w=='me'?'user':'assistant',text:m.x}));
  const lessonId=S.pg==='read'&&S.role==='kid'&&!courseId?lesson?.id:null;
- const result=await postJSON('/chat',{question:q,mode:courseId||lessonId!=null?'course':'general',course_id:courseId||null,lesson_id:lessonId,history},request.signal);
- if(typeof result.answer!='string'||!result.answer.trim())throw new Error('Service IA : aucune réponse.');a=result.answer;lang=result.language}
+ const result=photo?await postJSON('/api/illustration',{question:q,language:commandLanguage(nz(q))},request.signal)
+  :await postJSON('/chat',{question:q,mode:courseId||lessonId!=null?'course':'general',course_id:courseId||null,lesson_id:lessonId,history},request.signal);
+ if(typeof result.answer!='string'||!result.answer.trim())throw new Error('Service IA : aucune réponse.');a=result.answer;lang=result.language;image=result.image}
  catch(e){if(request.signal.aborted||chatRequest!==request)return;a=e.message||'Minou est indisponible pour le moment.'}
  if(request.signal.aborted||chatRequest!==request)return;
  chatRequest=null;
- S.busy=0;S.chat.push({w:'bot',x:a,lang});chatR();
+ S.busy=0;S.chat.push({w:'bot',x:a,lang,image,photo});chatR();
  if(rd)say(clean(a),replyVoice(lang),'a',()=>{if(R&&tk==S.tok&&S.pg==pg&&S.cur==cu){P.txt=R.txt;P.pos=R.pos;P.lg=R.lg;P.k=R.k;begin(R.pos)}});
  return !!lang}
 
@@ -847,7 +886,7 @@ function pages(){const p=S.pg;
  if(p=='home')return `<div class="wrap"><div class="c"><div class="cat">😺</div><h1>${tr('Bonjour','مرحبا','سلام')} ${esc(S.kid.n)} !</h1><button onclick="voiceGuide()">${tr('Aide-moi','مساعدة','عاوني')}</button> <button class="gh" onclick="go('set')">${S.ar?'مفتاح المرور':'Ma clé d’accès'}</button><p>⭐ ${totals(stats).wins} ${S.ar?'نجوم':'étoiles'}</p>${L.length>1?`<button onclick="startQuiz()">${S.ar?'تمرين':'Jouer au quiz'}</button>`:''}</div><details class="c"><summary>${tr('Ma semaine','أسبوعي')}</summary>${week(L)}</details><div class="g">${['fr','ar','ma'].map(m=>`<button class="big" style="background:${CC[m]}" onclick="S.f='${m}';go('lib')"><i>${SI[m]}</i>${t(SUB[m])}<small>${L.filter(l=>l.m==m).length}</small></button>`).join('')}<button class="big pk" onclick="go('chat')"><i>💬</i>Minou</button></div></div>`;
  if(p=='lib')return `<div class="wrap"><h1>${t('Mes cours')}</h1><input id="q" style="width:100%" placeholder="${t('Chercher un cours…')}" value="${esc(S.q)}" oninput="S.q=this.value;$('#lst').innerHTML=listH()"><div class="row">${['all','fr','ar','ma'].map(m=>`<button class="${S.f==m?'on':'gh'}" onclick="S.f='${m}';draw()">${m=='all'?t('Tout'):SI[m]+' '+t(SUB[m])}</button>`).join('')}</div><div id="lst" class="g">${listH()}</div></div>`;
  if(p=='read')return L.length?readP():'<p>Aucun cours publié.</p>';
- if(p=='chat')return `<div class="wrap"><div class="row"><span style="font-size:2.6em">😺</span><h1 class="sp">Minou</h1></div><div class="row"><select id="topic" aria-label="${S.ar?'????? ??????':'Th?me de l?image'}"><option value="water">${S.ar?'???? ?????':'Cycle de l?eau'}</option><option value="plant">${S.ar?'????? ??????':'Parties de la plante'}</option><option value="bee">${S.ar?'???????':'Pollinisation'}</option></select><button class="gh" onclick="illustrate()">?? ${S.ar?'???? ??':'Illustrer'}</button></div><div id="cb" class="c cb minou-chat"></div><div class="row"><input id="ci" class="sp" placeholder="${t('Écris à Minou…')}" onkeydown="if(event.key=='Enter'){send(this.value);this.value=''}"><button onclick="const i=$('#ci');send(i.value);i.value=''">${t('Envoyer')}</button>${stopMinouButton()}<button class="gh mic" onclick="recordVoice()" aria-label="Micro">🎤</button></div></div>`;
+ if(p=='chat')return `<div class="wrap"><div class="row"><span style="font-size:2.6em">😺</span><h1 class="sp">Minou</h1></div><div class="row"><select id="topic" aria-label="${S.ar?'موضوع الصورة':'Thème de l’image'}"><option value="water">${S.ar?'دورة الماء':'Cycle de l’eau'}</option><option value="plant">${S.ar?'أجزاء النبات':'Parties de la plante'}</option><option value="bee">${S.ar?'التلقيح':'Pollinisation'}</option></select><button class="gh" onclick="illustrate()">🎨 ${S.ar?'ارسم لي':'Illustrer'}</button></div><small>${S.ar?'جرّب أن تقول « وريني صورة دلفين »':'Tu peux dire ou écrire « Montre-moi une photo de dauphin ».'}</small><div id="cb" class="c cb minou-chat"></div><div class="row"><input id="ci" class="sp" placeholder="${t('Écris à Minou…')}" onkeydown="if(event.key=='Enter'){send(this.value);this.value=''}"><button onclick="const i=$('#ci');send(i.value);i.value=''">${t('Envoyer')}</button>${stopMinouButton()}<button type="button" class="gh mic" data-chat-mic onclick="recordVoice()" aria-label="Micro">🎤 ${t('Parler')}</button></div></div>`;
  if(p=='set')return `<div class="wrap"><h1>${t('Réglages')}</h1>${keySettings()}<div class="c"><label class="row">Vitesse de lecture <input type="range" min=".5" max="1.5" step=".1" value="${S.speed||1}" oninput="S.speed=+this.value"></label><label class="row">Taille du texte <input type="range" min="1" max="1.6" step=".2" value="${S.fs}" class="sp" oninput="S.fs=+this.value;document.documentElement.style.setProperty('--fs',S.fs)"></label><label class="row">Espacement <input type="range" min="0" max="3" step="1" value="${S.ls}" class="sp" oninput="S.ls=+this.value;document.documentElement.style.setProperty('--ls',S.ls)"></label><label class="row"><input type="checkbox" ${S.hc?'checked':''} onchange="S.hc=this.checked;draw()"> Contraste élevé</label><label class="row"><input type="checkbox" ${S.day?'checked':''} onchange="S.day=this.checked;localStorage.theme=S.day?"light":"dark";draw()"> ☀️ Mode jour (fond blanc)</label></div>${adultCodeSettings()}</div>`;
  if(p=='dash')return dashboard();if(p=='report')return '<main class=wrap>'+report(true)+'</main>';if(p=='quiz')return exercise();
  if(p==='imp')return importPage();

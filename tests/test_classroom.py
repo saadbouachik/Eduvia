@@ -70,6 +70,16 @@ class ClassroomTests(unittest.TestCase):
             self.assertEqual(usage[period]['images'], 1)
             self.assertEqual(usage[period]['neurons'], 57.6)
 
+    def test_minou_rejects_unapproved_scene_before_generation(self):
+        self.login()
+        with patch("backend.illustrations.credentials",return_value=("url","token")), \
+             patch("backend.config.Settings.use_mocks",False), \
+             patch("backend.school.generated",return_value='{"allowed":false}'), \
+             patch("backend.illustrations.generate") as generate:
+            response = self.kid.post('/api/illustration',json={"question":"Une photo"})
+            self.assertIn("autre sujet", response.json()["answer"])
+            generate.assert_not_awaited()
+
     def test_all_sections_illustrated(self):
         sections = [dict(image_query=str(i), image_alt=str(i)) for i in range(10)]
         with patch('backend.illustrations.credentials', return_value=('url', 'token')), \

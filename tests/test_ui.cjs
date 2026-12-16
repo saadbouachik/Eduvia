@@ -12,6 +12,8 @@ for(const [_,file,code] of html.matchAll(/<script(?: src="\/(.*?)")?>([\s\S]*?)<
 }
 vm.runInContext(`
  assert.match(pages(),/Espace adulte/);
+ for(const text of ['Minou, génère-moi une photo de chat','Je veux une image de la lune','Dessine un lion','وريني صورة دلفين','ارسم لي وردة'])assert(wantsPhoto(text),text);
+ for(const text of ['Lis la description de l’image','Comment faire une photo ?','Montre-moi mes cours','Explique cette image'])assert(!wantsPhoto(text),text);
  assert.match(pages(),/Connexion par clé/);
  assert.match(pages(),/Écouter les instructions/);
  assert.equal(keyString(keyBytes('-_8')),'-_8');
