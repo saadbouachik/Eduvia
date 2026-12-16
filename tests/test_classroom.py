@@ -47,6 +47,80 @@ class ClassroomTests(unittest.TestCase):
     def login(self):
         self.assertEqual(self.kid.post('/api/child/login',json={'n':'Lina','id':'1234'}).status_code,200)
 
+    def test_illustration(self):
+        import httpx
+        from backend import illustrations
+        path = '/api/illustration'
+        body = {'topic': 'bee'}
+        self.assertEqual(self.kid.post(path, json=body).status_code, 401)
+        self.login()
+        with patch.dict(os.environ, CLOUDFLARE_API_TOKEN=''):
+            self.assertEqual(self.kid.post(path, json=body).status_code, 503)
+        with patch.dict(os.environ, CLOUDFLARE_API_TOKEN='test', CLOUDFLARE_ACCOUNT_ID='a'*32), \
+                patch.object(illustrations, '_cache', {}), patch('httpx.AsyncClient.post') as post:
+            post.return_value = httpx.Response(200, request=httpx.Request('POST','https://example.org'),
+                                               json={'result': {'image': '/9j/'}})
+            self.assertEqual(self.kid.post(path, json={'topic':'unknown'}).status_code, 422)
+            for _ in range(2):
+                self.assertEqual(self.kid.post(path, json=body).json(), {'image':'/9j/'})
+            post.assert_awaited_once()
+        self.assertEqual(self.kid.get('/api/operations').status_code, 403)
+        usage = self.admin.get('/api/operations').json()['consumption']
+        for period in ('today', 'cumulative'):
+            self.assertEqual(usage[period]['images'], 1)
+            self.assertEqual(usage[period]['neurons'], 57.6)
+
+    def test_all_sections_illustrated(self):
+        sections = [dict(image_query=str(i), image_alt=str(i)) for i in range(10)]
+        with patch('backend.illustrations.credentials', return_value=('url', 'token')), \
+                patch('backend.illustrations.generate', return_value='encoded') as generate, \
+                patch('backend.illustrations.slide_picture', return_value='photo'):
+            main.illustrate_sections(sections)
+            main.illustrate_sections(sections)
+        self.assertEqual(generate.await_count, 10)
+        self.assertTrue(all(s.get('picture') == 'photo' for s in sections))
+
+    def test_estimated_quota(self):
+        import time
+        model = "openai/gpt-oss-20b"
+        with main.db() as conn:
+            now = time.time()
+            conn.execute("INSERT INTO events VALUES(?,?,?,?,?,?,?)",
+                         (now, "kid", "POST /chat", 200, 2, 1200, 300))
+            conn.execute("INSERT INTO voice_usage VALUES(?,60)", (now,))
+            conn.execute("INSERT INTO image_usage VALUES(?,1,57.6)", (now,))
+            conn.execute("INSERT INTO groq_limits VALUES(?,?,100,90)", (model, now))
+        with patch.dict(os.environ, LLM_MODEL=model, LLM_BASE_URL="https://api.groq.com/openai/v1"):
+            quotas = self.admin.get('/api/operations').json()['consumption']['quotas']
+        self.assertEqual(quotas['groq'], dict(tokens=198500, calls=98))
+        self.assertEqual(quotas['snapshot']['remaining'], 90)
+        self.assertEqual(quotas['neurons'], 9895.8)
+        self.assertEqual(quotas['images'], 171)
+
+    def test_course_photos_survive_publication_and_partial_failure(self):
+        import base64
+        import io
+        from PIL import Image
+        from fastapi import HTTPException
+        buf = io.BytesIO()
+        Image.new("RGB", (32, 32)).save(buf, "PNG")
+        sections = [dict(image_query=subject, image_alt=subject, explanation=subject)
+                    for subject in ("bee", "flower")]
+        with patch.dict(os.environ, CLOUDFLARE_ACCOUNT_ID='a'*32, CLOUDFLARE_API_TOKEN='test'), \
+                patch('backend.illustrations.generate', side_effect=[
+                    base64.b64encode(buf.getvalue()).decode(), HTTPException(429)]):
+            main.illustrate_sections(sections)
+        self.assertTrue(sections[0]["picture"].startswith("data:image/jpeg;base64,"))
+        self.assertNotIn("picture", sections[1])
+        data = self.adult.get("/api/class").json()
+        data["L"][0]["sl"] = [dict(e="", t=s["explanation"], d=s["image_alt"],
+                                   picture=s.get("picture", "")) for s in sections]
+        self.adult.put("/api/class", json=data).raise_for_status()
+        self.login()
+        slides = self.kid.get("/api/class").json()["L"][0]["sl"]
+        self.assertEqual(slides[0]["picture"], sections[0]["picture"])
+        self.assertEqual(slides[1]["t"], "flower")
+
     def test_chat_after_teacher_login_in_another_tab(self):
         from backend.services import MockLLM
         browser = self.kid

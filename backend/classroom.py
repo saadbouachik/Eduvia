@@ -6,6 +6,7 @@ from backend import passkeys
 from backend import school
 from backend import operations
 from backend import recovery
+from backend.schemas import TitleArt
 from typing import Literal
 import os
 import secrets
@@ -35,7 +36,7 @@ class Slide(BaseModel):
     d: str
 
 
-class Lesson(BaseModel):
+class Lesson(TitleArt):
     catalog_id: str | None = None
     groups: list[str] = Field(default_factory=list)
     students: list[str] = Field(default_factory=list)
@@ -179,7 +180,7 @@ def install(app, db):
                     allowed = path in {"/api/adult/change-code", "/api/accounts", "/docs","/api/assign-legacy","/api/operations","/api/branding",
                                        "/docs/oauth2-redirect", "/openapi.json", "/redoc"}
                 elif role == "teacher":
-                    allowed = path in {"/api/class", "/courses", passkeys.MANAGE,"/api/generate","/api/describe"}
+                    allowed = path in {"/api/class", "/courses", passkeys.MANAGE,"/api/generate"}
                     request.state.allowed = {r[0] for r in conn.execute(
                         "SELECT id FROM documents WHERE teacher=?", (request.state.username,))}
                     if path.startswith("/courses/"):
@@ -197,7 +198,7 @@ def install(app, db):
                 if role in ("teacher","parent"):
                     allowed |= path in {"/api/contacts","/api/messages","/api/advice"}
                 if role in ("teacher", "kid"):
-                    allowed |= path in {"/chat", "/voice/transcribe", "/voice/synthesize",
+                    allowed |= path in {"/chat", "/api/illustration", "/voice/transcribe", "/voice/synthesize",
                                         "/commands"} or path.startswith("/audio/")
                 if not allowed:
                     return JSONResponse({"detail": "Accès interdit pour ce profil."}, 403)

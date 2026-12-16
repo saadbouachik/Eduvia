@@ -221,6 +221,48 @@ async function saveBrand(event){
     draw()
   }catch(e){toast(e.message)}
 }
+async function showConsumption(){
+  const dialog=$('#usage-dialog'), content=$('#usage-content');
+  if(!dialog.open)dialog.showModal();
+  content.textContent='Chargement…';
+  try{
+    const data=await api('/api/operations');
+    if(!dialog.isConnected||S.role!=='admin')return;
+    dialog.usage=data.consumption;
+    renderConsumption();
+  }catch(e){content.textContent=e.message}
+}
+function renderConsumption(){
+  const usage=$('#usage-dialog').usage;
+  if(!usage)return;
+  const stats=usage[$('#usage-period').value];
+  const q=usage.quotas, snap=q.snapshot;
+  const bar=(left,max)=>`<meter aria-label="Part gratuite restante" min="0" max="${max}" value="${left}" low="${max*.15}" high="${max*.4}" optimum="${max}" style="width:100%;height:1.4em"></meter>`;
+  const fmt=n=>n.toLocaleString('fr-FR');
+  $('#usage-content').innerHTML=`
+    <section class="c"><h3>Texte · ${esc(usage.model||'Modèle non configuré')}</h3>
+    <strong style="font-size:1.6em">${fmt(stats.incoming+stats.outgoing)} tokens</strong>
+    <p>${fmt(stats.incoming)} en entrée · ${fmt(stats.outgoing)} en sortie</p>
+    <small>${fmt(stats.calls)} réponses. Les totaux incluent tous les modèles de texte utilisés.</small></section>
+    <section class="c"><h3>Images · FLUX.1 Schnell</h3>
+    <strong style="font-size:1.6em">${fmt(stats.images)} image${stats.images===1?'':'s'}</strong>
+    <p>${fmt(stats.neurons)} neurones Cloudflare estimés</p>
+    <p>Whisper · ${fmt(stats.minutes)} min de transcription · ${fmt(stats.voiceNeurons)} neurones estimés</p></section>
+    <h3>Marge gratuite estimée</h3>
+    <p>Ces repères restent quotidiens, même en vue cumulée. Le forfait et les usages hors Eduvia ne sont pas vérifiés.</p>
+    ${q.groq?`<section class="c"><h3>Groq · offre gratuite</h3>
+    <strong>${fmt(q.groq.tokens)} tokens restants sur 200 000</strong>
+    ${bar(q.groq.tokens,200000)}
+    <p>${fmt(q.groq.calls)} requêtes restantes sur 100 selon les réponses enregistrées sur 24 h. La première limite atteinte peut interrompre le service.</p>
+    <small>Les limites par minute s’appliquent aussi. Sur l’offre gratuite, atteindre une limite ne déclenche pas d’achat.</small></section>`:''}
+    ${snap?`<p>Dernier relevé Groq du ${new Date(snap.stamp*1000).toLocaleString('fr-FR')} · ${fmt(snap.remaining)} requêtes restantes sur ${fmt(snap.ceiling)} pour la journée à cet instant.</p>`:''}
+    <section class="c"><h3>Cloudflare · FLUX et Whisper</h3>
+    <strong>${fmt(q.neurons)} neurones restants sur 10 000</strong>
+    ${bar(q.neurons,10000)}
+    <p>Environ ${fmt(q.images)} images supplémentaires ou ${fmt(q.minutes)} minutes de transcription si un seul service utilise le solde.</p>
+    <small>Quota partagé renouvelé à minuit UTC. Estimation à partir des images générées et des durées enregistrées depuis l’activation du suivi. Le forfait gratuit bloque les appels au-delà du quota. Sur Workers Paid, le dépassement est facturé.</small></section>
+    <a href="https://console.groq.com/settings/limits" target="_blank" rel="noopener">Limites Groq</a> · <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Tableau de bord Cloudflare</a>`;
+}
 async function openOps(){
   try{
     const data=await api('/api/operations');
@@ -252,9 +294,7 @@ function spokenList(){
 }
 function greet(){
   if(!autoVoice())return;
-  const subjects=[...new Set(L.map(l=>t(SUB[l.m])))].join(', ');
-  const intro=L.length<=4?spokenList():tr('Dis « mes cours » pour écouter la liste ou « ouvre les fruits » pour choisir un titre.','قل دروسي لسماع القائمة أو اختر عنوان الدرس.','قول دروسي باش تسمع اللائحة أو اختار درس بالعنوان.');
-  say(tr('Bonjour ','مرحبا ','سلام ')+S.kid.n+'. '+subjects+'. '+intro+' '+tr('Dis aide-moi pour connaître les commandes.','قل مساعدة لمعرفة الأوامر.','قول عاوني باش تعرف الأوامر.'))
+  say(tr('Bonjour, ça va ? Comment puis-je vous aider ?', 'مرحبًا، كيف حالكم؟ كيف يمكنني مساعدتكم؟', 'سلام، لاباس؟ كيفاش نقدر نعاونكم؟'))
 }
 function quizAudio(){
   if(!quiz)return;
@@ -306,9 +346,9 @@ function nextQuiz(){
   else startQuiz()
 }
 function pictureEditor(s,j){
-  return `<div class="scene" id="scene-${j}" oncontextmenu="if(this.querySelector(\'img\')){event.preventDefault();document.getElementById(\'describe-${j}\').click()}">${s.picture?`<img alt="" src="${esc(s.picture)}">`:esc(s.e)}</div>
+  return `<div class="scene" id="scene-${j}">${s.picture?`<img alt="" src="${esc(s.picture)}">`:esc(s.e)}</div>
    <label>Illustration <input type="file" accept="image/jpeg,image/png,image/webp" onchange="previewPicture(this,${j})"></label>
-   <button class="gh" id="describe-${j}" type="button" onclick="describePicture(this,${j})">Décrire l’image avec l’IA</button>
+
    <button class="gh" type="button" onclick="document.getElementById('scene-${j}').replaceChildren()">Retirer l’image</button>`
 }
 async function previewPicture(input,j){
@@ -325,17 +365,6 @@ async function previewPicture(input,j){
     if(img.src.length>350000)throw Error('Image trop volumineuse.');
     if(input.isConnected){$('#scene-'+j).replaceChildren(img);input.form.elements.namedItem('description-'+j).value=''}
   }catch(e){status.textContent=e.message}
-}
-async function describePicture(button,j){
-  const image=$('#scene-'+j+' img'),status=$('#course-edit-status');
-  if(!image){status.textContent='Ajoute une illustration à cette partie.';return}
-  if(!confirm('Envoyer cette illustration au service IA configuré pour proposer une description ? Vérifie qu’elle ne contient aucune donnée personnelle.'))return;
-  const field=button.form.elements.namedItem('description-'+j);
-  button.disabled=true;status.textContent='Description en cours…';
-  try{
-    const data=await postJSON('/api/describe',{picture:image.src,language:L.find(l=>l.id===courseEditId).l});
-    if(image.isConnected){field.value=data.text;field.focus();status.textContent='Relis la description avant de valider.'}
-  }catch(e){status.textContent=e.message}finally{button.disabled=false}
 }
 let reading=null;
 function clearReading(){

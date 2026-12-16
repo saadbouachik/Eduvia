@@ -119,6 +119,8 @@ def _chat(messages: list[dict], json_mode: bool = False, timeout: float = 60.0) 
             raise LLMError("Le service IA met trop de temps à répondre.", 504) from e
         except httpx.HTTPError as e:
             raise LLMError("Impossible de joindre le service IA.", 503) from e
+        from backend.operations import groq_snapshot
+        groq_snapshot(r.headers)
         if r.status_code in RETRY_STATUSES and attempt < MAX_RETRIES:
             time.sleep(_retry_delay(r, attempt))
             attempt += 1
@@ -165,6 +167,13 @@ def _extract_json(text: str) -> dict:
 
 
 def _image_rule(choices: Optional[list[str]], labels: Optional[dict] = None) -> str:
+    if choices is None:
+        return """- image_query : rédige en anglais une scène autonome de 300 caractères maximum par section.
+Lis le titre du cours, le titre de la section et son explication. Montre le fait central de cette section, jamais la consigne, le matériel d’une activité ou un enfant qui étudie.
+Décris le sujet précis, son action, le détail visible qui explique la notion, sa position et le cadrage. Respecte les quantités, formes et couleurs indiquées. Pour les formes et le calcul, choisis une vue de dessus avec des objets séparés. Pour une transformation, montre le moment où elle est observable.
+Pour une activité de mime ou un jeu de rôle, photographie le phénomène réel à comprendre. Ne montre ni déguisement ni accessoire de mise en scène. Utilise un gros plan direct sans loupe visible. Ne précise pas de quantité absente du cours.
+Exemple pour la pollinisation : Macro view of a honeybee brushing against the stamens of a yellow flower, golden pollen grains clearly visible on its hairy legs, side view.
+Choisis un détail différent pour chaque partie. Pas de nom propre, de donnée personnelle, de texte à afficher ou de consigne technique. Décris uniquement des scènes adaptées aux enfants."""
     if not choices:
         return '- image_query : laisse toujours "" (aucune image n\'est disponible).'
     shown = ", ".join(f"{c} ({labels[c]})" if labels and labels.get(c) else c for c in choices)
@@ -203,7 +212,7 @@ def adapt_course(text: str, language: str = "fr", age: int = 6, image_choices: O
                 raise ValueError("aucune section")
             allowed = {c.lower() for c in (image_choices or [])}  # le modèle ne peut pas sortir de la liste validée
             for sec in lesson.sections:
-                if sec.image_query.lower() not in allowed:
+                if image_choices is not None and sec.image_query.lower() not in allowed:
                     sec.image_query = sec.image_alt = ""
             return lesson
         except (ValueError, ValidationError, AttributeError, TypeError) as e:

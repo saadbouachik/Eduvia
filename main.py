@@ -4,6 +4,7 @@ import os
 import secrets
 import shutil
 from backend import recovery
+from backend.illustrations import illustration, illustrate_sections
 import sqlite3
 import time
 import uuid
@@ -380,6 +381,10 @@ def create_course(request: Request, file: UploadFile = File(...), language: str 
     else:
         status = "needs_ocr" if ext == ".pdf" else "empty"
 
+    if language == "auto":
+        arabic = sum(c.isalpha() and "\u0600" <= c <= "\u06ff" for c in text)
+        language = "ar" if arabic * 2 > sum(c.isalpha() for c in text) else "fr"
+
     # 5. Sauvegarder le fichier original
     course_id = str(uuid.uuid4())
     folder = STORAGE / course_id
@@ -406,6 +411,7 @@ def create_course(request: Request, file: UploadFile = File(...), language: str 
     return {
         "course_id": course_id,
         "status": status,
+        "language": language,
         "extracted_text": text,
         "page_count": len(pages),
     }
@@ -521,7 +527,7 @@ def adapt_course(course_id: str, body: AdaptRequest):
     from backend.llm_service import chunk_text, MAX_CHUNKS
     chunks = chunk_text(row["text"], size=9000)
     if not chunks or len(chunks) > MAX_CHUNKS:
-        raise HTTPException(413, "Document incompatible avec l’adaptation IA. Importe le texte sans IA.")
+        raise HTTPException(413, "Document incompatible avec l’adaptation IA. Découpe le document en fichiers plus courts.")
     parts = []
     for chunk in chunks:
         key = (course_id, body.language, body.age_range, hashlib.sha256(chunk.encode()).hexdigest())
@@ -542,6 +548,8 @@ def adapt_course(course_id: str, body: AdaptRequest):
     result = {**parts[0], "sections": [section for part in parts for section in part["sections"]]}
     lesson = {"course_id": course_id, "language": body.language, "age_range": body.age_range, **result}
 
+    illustrate_sections(lesson["sections"])
+
     # 3. On garde la leçon dans la base
     with db() as conn:
         conn.execute("DELETE FROM adaptation_parts WHERE course_id=? AND language=? AND age_range=?",
@@ -558,6 +566,9 @@ def adapt_course(course_id: str, body: AdaptRequest):
             ),
         )
     return lesson
+
+
+app.post("/api/illustration")(illustration)
 
 
 @app.post("/chat")
@@ -600,7 +611,7 @@ def chat(body: ChatRequest, request: Request):
 
 
 @app.post("/voice/transcribe")
-def transcribe(audio: UploadFile = File(...), language: str = Form("fr")):
+def transcribe(audio: UploadFile = File(...), language: str = Form("fr"), seconds: float = Form(0, ge=0, le=60)):
     if language not in ("fr", "ar", "auto"):
         raise HTTPException(status_code=400, detail="Langue non prise en charge.")
     max_bytes = MAX_AUDIO_MB * 1024 * 1024
@@ -611,7 +622,11 @@ def transcribe(audio: UploadFile = File(...), language: str = Form("fr")):
         raise HTTPException(status_code=413, detail="Fichier audio trop volumineux.")
 
     # L'audio n'est PAS sauvegardé : il est transcrit puis oublié
-    text = call_service(get_audio, "transcribe", data, language, audio.filename or "audio.webm")
+    duration = operations.audio_duration.set(seconds)
+    try:
+        text = call_service(get_audio, "transcribe", data, language, audio.filename or "audio.webm")
+    finally:
+        operations.audio_duration.reset(duration)
     return {"transcript": text, "status": "ok" if text else "empty"}
 
 

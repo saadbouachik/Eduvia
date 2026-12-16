@@ -31,7 +31,7 @@ class Section(BaseModel):
     examples: list[str] = Field(default_factory=list)
     activities: list[str] = Field(default_factory=list)
     image_descriptions: list[str] = Field(default_factory=list)
-    image_query: str = ""  # mot choisi dans la bibliothèque d'images validées ("" si notion abstraite)
+    image_query: str = ""  # scène en anglais ou entrée du catalogue validé
     image_alt: str = ""  # texte alternatif de l'image, dans la langue de la leçon
 
     @field_validator("image_query", mode="before")
@@ -39,7 +39,7 @@ class Section(BaseModel):
     def _clean_query(cls, v):
         if not isinstance(v, str):
             return ""
-        return " ".join(re.sub(r"[^\w \-]|_", " ", v).split())[:40]  # lettres Unicode : accents et arabe conservés
+        return " ".join(re.sub(r"[^\w \-]|_", " ", v).split())[:320]
 
     @field_validator("image_alt", mode="before")
     @classmethod
@@ -47,7 +47,27 @@ class Section(BaseModel):
         return v.strip()[:120] if isinstance(v, str) else ""
 
 
-class Lesson(BaseModel):
+class TitlePath(BaseModel):
+    fill: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    d: str = Field(max_length=480, pattern=r"^[Mm][MmZzLlHhVvCcSsQqTtAa0-9 ,.-]+$")
+
+
+class TitleArt(BaseModel):
+    title_svg: list[TitlePath] = Field(default_factory=list, max_length=10)
+
+    @field_validator("title_svg", mode="before")
+    @classmethod
+    def optional_art(cls, value):
+        if not isinstance(value, list):
+            return []
+        try:
+            return [TitlePath.model_validate(path) for path in value[:10]]
+        except ValueError:
+            # An invalid drawing should never prevent adaptation of the text.
+            return []
+
+
+class Lesson(TitleArt):
     title: str
     language: LessonLanguage
     age_group: str = "6-8"

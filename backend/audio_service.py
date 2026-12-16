@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import os
 import io
 import re
 import wave
@@ -74,12 +76,42 @@ def synthesize(text: str, language: str = "fr", speed: float = 1.0) -> tuple[byt
 
 
 # ------------------------------------------------------------------- STT
+def cloudflare_transcribe(audio: bytes, language: str) -> tuple[str, str]:
+    account = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not re.fullmatch("[a-fA-F0-9]{32}", account) or not token:
+        return "", "unavailable"
+    payload = {"audio": base64.b64encode(audio).decode("ascii"), "vad_filter": True}
+    if language != "auto":
+        payload["language"] = language
+    try:
+        response = httpx.post(
+            f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/openai/whisper-large-v3-turbo",
+            headers={"Authorization": f"Bearer {token}"}, json=payload, timeout=45,
+        )
+        if response.status_code in (401, 403):
+            raise AudioError("Accès à Cloudflare Whisper refusé. Vérifie le jeton Workers AI.")
+        if response.status_code == 429:
+            raise AudioError("Limite de transcription atteinte. Réessaie plus tard.")
+        response.raise_for_status()
+        text = response.json()["result"]["text"]
+        from backend.operations import count_whisper
+        count_whisper()
+        if not isinstance(text, str):
+            raise ValueError()
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+        raise AudioError("Cloudflare Whisper ne peut pas transcrire cet enregistrement.") from error
+    return text.strip(), "ok" if text.strip() else "empty"
+
+
 def transcribe(audio: bytes, language: str = "fr", filename: str = "audio.webm") -> tuple[str, str]:
     """Retourne (transcription, statut) pour un enregistrement audio."""
     if not audio:
         return "", "empty"
     if settings.use_mocks:
         return "", "empty"
+    if settings.stt_provider == "cloudflare":
+        return cloudflare_transcribe(audio, language)
     base_url = settings.stt_base_url
     groq_url = "https://api.groq.com/openai/v1"
     key = settings.stt_api_key

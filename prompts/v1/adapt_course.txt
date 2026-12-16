@@ -27,5 +27,7 @@ Règles pédagogiques :
 {image_rule}
 - image_alt : une courte description, en {language_name}, de ce que montre l'image (pour un élève qui ne la voit pas). Laisse "" si image_query est vide.
 
+- title_svg : dessine une seule icône SVG originale qui représente le sujet du titre. Par exemple une goutte pour le cycle de l’eau ou une feuille pour la photosynthèse. Utilise 3 à 6 tracés fermés superposés, du fond vers les détails, sur un carré de 64 × 64, avec une marge de 4 unités. Silhouette simple, couleurs vives contrastées sur fond clair, sans texte. Pour chaque tracé, donne une couleur fill au format #RRGGBB et un chemin SVG d commençant par M et terminé par Z. Aucune balise XML.
+
 Réponds UNIQUEMENT par un objet JSON de la forme :
-{"title": str, "language": "fr|ar|ary", "age_group": str, "sections": [{"heading": str, "explanation": str, "examples": [str], "activities": [str], "image_descriptions": [], "image_query": str, "image_alt": str}]}
+{"title": str, "title_svg": [{"fill": str, "d": str}], "language": "fr|ar|ary", "age_group": str, "sections": [{"heading": str, "explanation": str, "examples": [str], "activities": [str], "image_descriptions": [], "image_query": str, "image_alt": str}]}

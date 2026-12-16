@@ -73,14 +73,19 @@ def check(root):
         form.get_by_text("Enregistrer le planning",exact=False).click()
         teacher.get_by_text("Planning enregistré.").wait_for()
         teacher.locator("nav").get_by_text("Cours").first.click()
+        teacher.evaluate("""()=>{
+          L.find(l=>l.ti==='Les animaux de la ferme').title_svg=[
+            {fill:'#00BFFF',d:'M32 4 Q4 32 32 60 Q60 32 32 4 Z'}
+          ];
+        }""")
         teacher.get_by_text("Les animaux de la ferme",exact=True).first.click()
+        teacher.wait_for_function("document.querySelector('#course-dialog-title .course-icon')?.naturalWidth>0")
         from base64 import b64decode
         fixture=b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
         teacher.locator("#course-edit input[type=file]").first.set_input_files(
             {"name":"test.png","mimeType":"image/png","buffer":fixture})
         teacher.locator("#scene-0 img").wait_for()
-        teacher.locator("#scene-0 img").click(button="right")
-        teacher.get_by_text("La description nécessite",exact=False).wait_for()
+        assert not teacher.locator("#describe-0").count()
         teacher.locator('[name="description-0"]').fill("Un petit point noir.")
         teacher.get_by_text("Valider ce cours",exact=False).click()
         teacher.get_by_text("Cours enregistré et validé.",exact=True).wait_for()
@@ -114,6 +119,7 @@ def check(root):
           };
         }""")
         child.locator(".sl").first.wait_for()
+        child.wait_for_function("document.querySelector('h1 .course-icon')?.naturalWidth>0")
         child.locator(".wrap .mic").first.click()
         child.locator("#mic-strip").wait_for()
         child.evaluate("async()=>{await sourceContext.resume();volumeNode.gain.value=.2}")
@@ -132,7 +138,18 @@ def check(root):
         child.locator("#mic-strip").wait_for(state="hidden")
         child.wait_for_function("recording===null")
         assert child.evaluate("()=>{S.kid.h.push('dys');startAutoTranscription();S.kid.h.pop();return !autoMicSession&&!S.mic}")
-        child.evaluate("()=>{S.kid.h.push('blind');startAutoTranscription()}")
+        child.evaluate("""()=>{
+          S.kid.h.push('blind');
+          window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+          speechSynthesis.getVoices=()=>[{lang:'fr-FR'}];
+          speechSynthesis.speak=u=>window.welcome=u;
+          welcomeChild();
+        }""")
+        child.wait_for_function("!!window.welcome")
+        assert child.evaluate("welcome.text") == "Bonjour, ça va ? Comment puis-je vous aider ?"
+        child.wait_for_timeout(600)
+        assert child.evaluate("P.on && !autoMicSession && !S.mic && transcriptions.length===1")
+        child.evaluate("welcome.onend()")
         child.locator("#mic-strip").wait_for()
         child.wait_for_timeout(2200)
         assert child.evaluate("transcriptions.length===1")
@@ -143,8 +160,10 @@ def check(root):
         assert child.evaluate("transcriptions[1]-lastSound>=2000 && autoMicSession.recorder.state==='recording'")
         child.evaluate("volumeNode.gain.value=.2")
         child.wait_for_function("document.querySelector('#mic-wave i:nth-child(20)').getBoundingClientRect().height>15")
+        child.wait_for_function("autoMicSession.segmentHasSpeech")
         child.locator("#mic-end").click()
         child.locator("#mic-strip").wait_for(state="hidden")
+        child.wait_for_function("transcriptions.length===3")
         child.evaluate("""()=>{
           S.kid.h.pop();
           transcribeAudio=originalTranscribe;
@@ -161,9 +180,12 @@ def check(root):
               if(automatic){S.kid.h.push('blind');startAutoTranscription()}else recordVoice();
             }""",automatic)
             child.wait_for_function("(autoMicSession||recording)?.segmentHasSpeech")
+            if automatic:
+                child.evaluate("stopUser()")
             child.evaluate("volumeNode.gain.value=0")
             child.wait_for_function("!!window.reply && !!releaseVoiceTurn",timeout=6000)
             assert child.evaluate("!autoMicSession?.recorder && recording?.recorder?.state!=='recording'")
+            assert "Pourquoi la pluie" in child.locator("#voice-result").inner_text()
             child.evaluate("reply.onend()")
             child.wait_for_function("(autoMicSession||recording)?.recorder?.state==='recording'")
             child.locator("#mic-end").click()
@@ -252,6 +274,12 @@ def check(root):
         for key in "0932":
             management.keyboard.press(key)
         management.keyboard.press("Enter")
+        management.get_by_role("button",name="Consommation IA").click()
+        usage=management.locator("#usage-dialog")
+        usage.get_by_text("FLUX.1 Schnell",exact=False).wait_for()
+        usage.locator("select").select_option("cumulative")
+        usage.get_by_text("neurones restants",exact=False).wait_for()
+        usage.get_by_text("Fermer").click()
         management.get_by_text("Services, coûts",exact=False).click()
         management.get_by_text("Serveur et SQLite accessibles").wait_for()
         management.get_by_text("Retour",exact=False).first.click()
@@ -306,10 +334,13 @@ def check(root):
                 second.get_by_text("Adaptation interrompue",exact=False).wait_for()
             second.locator("nav").get_by_text("Tableau").click()
             second.locator("nav").get_by_text("Importer").click()
-            second.get_by_text("Créer un brouillon sans IA").click()
-            second.get_by_text("Brouillon enregistré",exact=False).wait_for()
+            assert not second.locator("#im, #local-import, #pending-imports select, [data-local]").count()
+            from backend.services import MockLLM
+            with patch.object(main, "get_llm", return_value=MockLLM()):
+                second.get_by_text("Réessayer avec l’IA").click()
+                second.get_by_text("Brouillon enregistré",exact=False).wait_for()
             draft=existing.get("/api/class").json()["L"][-1]
-            assert not draft["ok"] and draft["sl"][-1]["t"].endswith("Dernière partie.")
+            assert not draft["ok"] and len(draft["sl"]) > 1 and "Un exercice" in draft["sl"][0]["t"]
             assert len(existing.get("/courses").json())==1
         assert parent.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors,errors

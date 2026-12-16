@@ -197,7 +197,16 @@ function adminHome(){
     <button onclick="editAccount()">＋ Créer un compte</button></div>
     <section class="c"><div class="row"><h2 class="sp">Maintenance</h2>
     <button class="gh" onclick="reloadDirectory().catch(e=>toast(e.message))">Actualiser</button></div>
-    Serveur et base accessibles · Sessions actives : ${directory.active}
+    <button class="mi" onclick="showConsumption()">Consommation IA</button>
+    <dialog id="usage-dialog" class="course-dialog" aria-labelledby="usage-title">
+      <div class="dialog-head"><h2 id="usage-title">Consommation IA</h2>
+      <form method="dialog"><button class="gh" autofocus>Fermer</button></form></div>
+      <div class="row"><label>Période <select id="usage-period" onchange="renderConsumption()">
+      <option value="today">Aujourd’hui (UTC)</option><option value="cumulative">Depuis le début du suivi</option>
+      </select></label><button class="gh" onclick="showConsumption()">Actualiser</button></div>
+      <div id="usage-content" role="status"></div>
+    </dialog>
+    <p>Serveur et base accessibles · Sessions actives : ${directory.active}</p>
     <p>Si le code adulte a été partagé, change-le avant de créer les comptes.</p>${adultCodeSettings()}</section>
     ${adminPanel()}    <section class="c"><h2>Comptes (${directory.accounts.length})</h2>
     ${directory.accounts.map((a,i)=>`<article class="student row">
