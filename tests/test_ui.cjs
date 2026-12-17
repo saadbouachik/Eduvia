@@ -12,6 +12,8 @@ for(const [_,file,code] of html.matchAll(/<script(?: src="\/(.*?)")?>([\s\S]*?)<
 }
 vm.runInContext(`
  assert.match(pages(),/Espace adulte/);
+ for(const ti of ['Le cycle de l’eau','La photosynthèse pour les enfants'])
+   assert(courseIcon({ti,title_svg:[]}).includes('data:image/svg'));
  for(const text of ['Minou, génère-moi une photo de chat','Je veux une image de la lune','Dessine un lion','وريني صورة دلفين','ارسم لي وردة'])assert(wantsPhoto(text),text);
  for(const text of ['Lis la description de l’image','Comment faire une photo ?','Montre-moi mes cours','Explique cette image'])assert(!wantsPhoto(text),text);
  assert.match(pages(),/Connexion par clé/);
@@ -53,6 +55,14 @@ vm.runInContext(`
  for(const h of [['blind'],['audioOnly'],['blind','dys']]){S.kid.h=h;assert(autoVoice());assert(autoListen())}
  S.kid.h=['deaf'];assert(!autoVoice());assert(!autoListen());
  S.kid.h=[];schoolVoice('cours numero deux');assert.equal(S.cur,L[1].id);
+ const originalSend=send;
+ const question="Est-ce que tu peux m'expliquer la première partie du cours de photosynthèse en arabe ?";
+ P.on=false;P.t=0;
+ send=(q,v)=>{assert.equal(v,1);assert.equal(chatCommand(q),null);return q};
+ for(const q of [question,"Explique la partie du cours numéro un","اشرح لي الجزء الأول من الدرس"]){
+   assert.equal(onVoice(q),q);assert.equal(S.cur,L[1].id);assert.equal(S.pg,'read')
+ }
+ send=originalSend;
  chatCommand('ouvre les fruits');assert.equal(cur().catalog_id,'fr-fruits');
  chatCommand('ouvre les légumes');assert.equal(cur().catalog_id,'fr-legumes');
  chatCommand('افتح الفواكه');assert.equal(cur().catalog_id,'ar-fruits');

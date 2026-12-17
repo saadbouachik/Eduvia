@@ -319,7 +319,7 @@ function schoolVoice(x){
   else if(/^(retour|رجوع|رجع)$/.test(x)){if(S.pg!=='home')back();else greet()}
   else if(/^(accueil|الرئيسية)$/.test(x)){S.h=[];S.pg='home';draw();greet()}
   else if(/mes cours|liste des cours|دروسي/.test(x)){S.f='all';if(S.pg!=='lib')go('lib');say(spokenList())}
-  else if(n>=0&&L[n]&&/cours|درس|الدرس/.test(x))go('read',L[n].id);
+  else if(n>=0&&L[n]&&/^(?:(?:ouvre|affiche|lis) )?(?:le )?(?:cours|lecon)(?: numero)? \S+$|^(?:(?:افتح|حل) )?(?:ال)?درس(?: رقم)? \S+$/.test(x))go('read',L[n].id);
   else if(S.pg==='quiz'&&quiz&&!quiz.result&&quiz.choices.some(v=>nz(v)===x))answerQuiz(quiz.choices.findIndex(v=>nz(v)===x));
   else if(S.pg==='quiz'&&quiz&&!quiz.result&&n>=0&&n<quiz.choices.length)answerQuiz(n);
   else if(S.pg==='quiz'&&quiz&&/repete|عاود|كرر/.test(x))quizAudio();
@@ -483,6 +483,7 @@ function followWord(position){
   let offset=0;
   document.querySelectorAll('.txt').forEach((p,i)=>{
     const slide=readingLesson().sl[i],text=slide?.t||'';
+    offset+=spokenHeading(slide).length;
     const local=position-offset;offset+=text.length+1+(autoVoice()&&slide?.d?slide.d.length+1:0);
     if(local<0||local>=text.length){if(p.querySelector('mark'))p.innerHTML=readingText(text);return}
     p.innerHTML=readingText(text,local)

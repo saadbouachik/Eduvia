@@ -18,6 +18,7 @@ Règles de couverture (ne rien perdre d'important) :
 
 Règles pédagogiques :
 - Découpe en sections cohérentes (1 idée par section), du plus simple au plus complexe (par exemple compter avant additionner), sans te limiter à une liste de thèmes prédéfinis. Pas de section qui répète une autre.
+- Donne à chaque section un titre court et distinct dans heading qui nomme la notion, par exemple « Comparer deux nombres ». Évite les titres vagues comme « Partie 1 ». Ne répète pas ce titre dans explanation.
 - Phrases courtes, mots simples. Vérifie chaque nombre et chaque calcul.
 - Les exemples doivent être exacts : une forme plate (cercle, carré, triangle) ne se compare qu'à un objet plat de même forme ; n'utilise pas d'objet en volume (pyramide, cube, ballon) pour une forme plate. Si tu n'es pas sûr qu'un exemple est exact, n'en mets pas.
 - Relis ton texte : orthographe, grammaire et accords (« la prochaine couleur », pas « le prochain couleur »).

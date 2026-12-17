@@ -421,11 +421,21 @@ def create_course(request: Request, file: UploadFile = File(...), language: str 
 def list_courses(request: Request):
     with db() as conn:
         rows = conn.execute(
-            "SELECT id AS course_id, title, language, status, page_count, created_at "
+            "SELECT id AS course_id, title, language, status, page_count, created_at, text "
             "FROM courses WHERE id IN (SELECT id FROM documents WHERE teacher=?) ORDER BY created_at DESC",
             (request.state.username,)
         ).fetchall()
-    return [dict(row) for row in rows]
+    # Regrouper les copies du même enseignant sans exposer le texte extrait.
+    groups = {}
+    files = []
+    for row in rows:
+        item = dict(row)
+        content = item.pop("text")
+        if content and item["status"] == "ready":
+            key = (item["title"], item["language"], hashlib.sha256(content.encode()).digest())
+            item["import_group"] = groups.setdefault(key, item["course_id"])
+        files.append(item)
+    return files
 
 
 @app.get("/courses/{course_id}")
@@ -505,6 +515,20 @@ def delete_course(course_id: str):
     return {"deleted": True}
 
 
+def complete_title_icon(lesson):
+    if lesson.get("title_svg") or not lesson.get("title"):
+        return False
+    try:
+        paths = get_llm().generate_title_svg(lesson["title"])
+    except (AIUnavailableError, RateLimitedError, InvalidServiceResponseError, ValueError, TypeError):
+        logging.warning("Icône du titre indisponible, adaptation conservée.")
+        return False
+    if isinstance(paths, list) and paths:
+        lesson["title_svg"] = paths
+        return True
+    return False
+
+
 @app.post("/courses/{course_id}/adapt")
 def adapt_course(course_id: str, body: AdaptRequest):
     row = find_course(course_id)
@@ -520,8 +544,26 @@ def adapt_course(course_id: str, body: AdaptRequest):
             "SELECT lesson FROM adaptations WHERE course_id = ? AND language = ? AND age_range = ?",
             (course_id, body.language, body.age_range),
         ).fetchone()
-    if saved:
-        return json.loads(saved["lesson"])
+        # Un nouvel envoi change l'identifiant, même si le texte est identique.
+        previous = saved or conn.execute("""
+            SELECT a.lesson FROM adaptations a
+            JOIN courses c ON c.id=a.course_id
+            JOIN documents src ON src.id=c.id
+            JOIN documents dest ON dest.teacher=src.teacher
+            WHERE dest.id=? AND c.title=? AND c.text=? AND c.language=?
+              AND a.language=? AND a.age_range=?
+            ORDER BY a.created_at DESC LIMIT 1
+        """, (course_id, row["title"], row["text"], row["language"],
+              body.language, body.age_range)).fetchone()
+    if previous:
+        lesson = json.loads(previous["lesson"])
+        lesson["course_id"] = course_id
+        if complete_title_icon(lesson) or not saved:
+            with db() as conn:
+                conn.execute("INSERT OR REPLACE INTO adaptations (course_id,language,age_range,lesson,created_at) "
+                             "VALUES (?,?,?,?,?)", (course_id, body.language, body.age_range,
+                             json.dumps(lesson, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+        return lesson
 
     # Réutiliser les parties traitées si le quota a interrompu un document long.
     from backend.llm_service import chunk_text, MAX_CHUNKS
@@ -548,6 +590,7 @@ def adapt_course(course_id: str, body: AdaptRequest):
     result = {**parts[0], "sections": [section for part in parts for section in part["sections"]]}
     lesson = {"course_id": course_id, "language": body.language, "age_range": body.age_range, **result}
 
+    complete_title_icon(lesson)
     illustrate_sections(lesson["sections"])
 
     # 3. On garde la leçon dans la base
@@ -571,6 +614,25 @@ def adapt_course(course_id: str, body: AdaptRequest):
 app.post("/api/illustration")(illustration)
 
 
+def lesson_context(lesson, question):
+    """Conserver les numéros du lecteur, même si le texte doit être tronqué."""
+    sections = [
+        f"Partie {i} — {s.get('heading', '')}\n{s['t']}\n{s['d']}"
+        for i, s in enumerate(lesson["sl"], 1)
+    ]
+    match = re.search(r"\b(?:partie|section|الجزء|الفقرة)\s*(?:numéro|n°|رقم)?\s*(\d{1,4})\b", question, re.I)
+    index = int(match[1]) if match else None
+    if not index:
+        for i, ordinal in enumerate(("première|premiere|الأول|الأولى", "deuxième|deuxieme|seconde|الثاني|الثانية",
+                                     "troisième|troisieme|الثالث|الثالثة"), 1):
+            if re.search(rf"\b(?:(?:{ordinal}) (?:partie|section)|(?:الجزء|الفقرة) (?:{ordinal}))\b", question, re.I):
+                index = i
+                break
+    if index and index <= len(sections):
+        return "\n".join([lesson["ti"], sections[index-1]])
+    return "\n".join([lesson["ti"], lesson["r"], *sections])
+
+
 @app.post("/chat")
 def chat(body: ChatRequest, request: Request):
     from backend.school import chat_style, present_answer
@@ -581,21 +643,28 @@ def chat(body: ChatRequest, request: Request):
         lesson = getattr(request.state, "lessons", {}).get(body.lesson_id)
         if not lesson or body.course_id:
             raise HTTPException(403, "Cours non publié.")
-        context = "\n".join([lesson["ti"], lesson["r"]] +
-                            [s["t"] + " " + s["d"] for s in lesson["sl"]])
+        context = lesson_context(lesson, body.question)
     elif body.mode == "course":
         if body.course_id not in request.state.allowed:
             raise HTTPException(403, "Cours non publié.")
         if not body.course_id:
             raise HTTPException(status_code=400, detail="course_id est obligatoire en mode course.")
+        lesson = next((l for l in getattr(request.state, "lessons", {}).values()
+                       if l.get("course_id") == body.course_id), None)
         row = find_course(body.course_id)
         if row["status"] != "ready":
             raise HTTPException(
                 status_code=422,
                 detail=f"Ce cours n'a pas de texte exploitable (statut : {row['status']}).",
             )
-        context = row["text"]
+        context = lesson_context(lesson, body.question) if lesson else row["text"]
     result = call_service(get_llm, "answer_auto", body.question, context, body.history, style)
+    mode = body.mode
+    if context is not None and isinstance(result, dict) and result.get("off_topic") is True:
+        language = result["language"]
+        result = call_service(get_llm, "answer_general", body.question, language, body.history, style)
+        result["language"] = language
+        mode = "general"
 
     # On vérifie ce que l'IA a renvoyé avant de le transmettre à l'appli
     answer = result.get("answer") if isinstance(result, dict) else None
@@ -605,7 +674,7 @@ def chat(body: ChatRequest, request: Request):
     return {
         "answer": present_answer(answer, preferences),
         "uncertain": result.get("uncertain", False),
-        "mode": body.mode,
+        "mode": mode,
         "language": result["language"],
     }
 

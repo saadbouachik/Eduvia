@@ -359,13 +359,13 @@ def check(root):
             with patch.object(main,"get_llm",side_effect=AIUnavailableError("IA hors ligne.")):
                 second.locator("#fi").set_input_files({"name":"Exercices.docx","mimeType":
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":file.getvalue()})
-                second.get_by_text("Adaptation interrompue",exact=False).wait_for()
+                second.get_by_text("Nouvelle tentative automatique",exact=False).wait_for()
+                second.get_by_text("Adaptation interrompue",exact=False).wait_for(timeout=15000)
             second.locator("nav").get_by_text("Tableau").click()
-            second.locator("nav").get_by_text("Importer").click()
-            assert not second.locator("#im, #local-import, #pending-imports select, [data-local]").count()
             from backend.services import MockLLM
             with patch.object(main, "get_llm", return_value=MockLLM()):
-                second.get_by_text("Réessayer avec l’IA").click()
+                second.locator("nav").get_by_text("Importer").click()
+                assert not second.locator("#im, #local-import, #pending-imports button, [data-local]").count()
                 second.get_by_text("Brouillon enregistré",exact=False).wait_for()
             draft=existing.get("/api/class").json()["L"][-1]
             assert not draft["ok"] and len(draft["sl"]) > 1 and "Un exercice" in draft["sl"][0]["t"]

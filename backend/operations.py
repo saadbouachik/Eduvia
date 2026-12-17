@@ -25,7 +25,7 @@ def count_whisper():
         meter[5] += audio_duration.get()
 
 
-def groq_snapshot(headers):
+def groq_snapshot(headers, model=None):
     meter = usage.get()
     if meter is None or urlsplit(settings.llm_base_url).hostname != "api.groq.com":
         return
@@ -34,7 +34,7 @@ def groq_snapshot(headers):
         remaining = int(headers["x-ratelimit-remaining-requests"])
     except (KeyError, ValueError, TypeError):
         return
-    meter[6] = (settings.llm_model, time.time(), limit, remaining)
+    meter[6] = (model or settings.llm_model, time.time(), limit, remaining)
 
 
 def quotas(conn, today):

@@ -191,6 +191,65 @@ class ClassroomTests(unittest.TestCase):
         groups = reading_batches({"slides":[{"text":"a"*4500},{"text":"b"*4500}]})
         self.assertEqual([g["slides"][0]["id"] for g in groups],[0,0])
 
+    def test_open_lesson_question_and_general_routing(self):
+        from backend.services import RealLLM
+        self.login()
+        current = self.adult.get('/api/class').json()
+        current['L'][0].update(ti="Photosynthèse", sl=[
+            dict(e="", heading="La lumière", t="La feuille capte la lumière.", d=""),
+            dict(e="", heading="La respiration", t="La plante respire.", d="")])
+        self.adult.put('/api/class', json=current).raise_for_status()
+        body = dict(mode="course", lesson_id=1, question="Est-ce que tu peux m'expliquer la première partie du cours de photosynthèse en arabe ?")
+        with patch.dict(os.environ, USE_MOCK_LLM="false"), patch.object(main, "get_llm", return_value=RealLLM()), patch("backend.llm_service._chat") as model:
+            model.side_effect = ['{"language":"ar","answer":["تلتقط الورقة الضوء."]}',
+                                 '{"language":"fr","off_topic":true,"answer":[]}',
+                                 'Paris.', '{"language":"fr","uncertain":true,"answer":["Le cours ne le précise pas."]}']
+            reply = self.kid.post('/chat', json=body).json()
+            self.assertEqual((reply['mode'], reply['language']), ('course', 'ar'))
+            prompt = str(model.call_args.args[0])
+            self.assertIn("Partie 1 — La lumière", prompt)
+            self.assertNotIn("La plante respire", prompt)
+            self.assertIn("language=ar", prompt)
+            general = dict(body, question="Quelle est la capitale de la France ?", history=[dict(role="user",text="Bonjour")])
+            reply = self.kid.post('/chat', json=general).json()
+            self.assertEqual((reply['mode'],reply['answer']), ('general','Paris.'))
+            self.assertNotIn('La feuille capte', str(model.call_args.args[0]))
+            reply = self.kid.post('/chat', json=dict(body,question="Combien de lumière ?")).json()
+            self.assertTrue(reply['uncertain'])
+            self.assertEqual(reply['mode'], 'course')
+            self.assertEqual(model.call_count, 4)
+
+    def test_chat_groq_limit(self):
+        import httpx
+        from backend.llm_service import answer_auto, LLMError
+        models = []
+        def respond(url, **options):
+            models.append(options["json"]["model"])
+            if len(models) == 2:
+                return httpx.Response(200, json={"choices":[{"message":{"content":'{"language":"fr","answer":["4"]}'}}]})
+            return httpx.Response(429, headers={"retry-after":"60"})
+        with patch.dict(os.environ, USE_MOCK_LLM="false", LLM_MODEL="openai/gpt-oss-20b",
+                        LLM_BASE_URL="https://api.groq.com/openai/v1"), patch("backend.llm_service.httpx.post",side_effect=respond), patch("backend.llm_service.time.sleep") as delay:
+            self.assertEqual(answer_auto("2+2",None,[])["answer"],"4")
+            self.assertEqual(models, ["openai/gpt-oss-20b","openai/gpt-oss-120b"])
+            with self.assertRaises(LLMError) as error:
+                answer_auto("2+2",None,[])
+            self.assertEqual(error.exception.status,429)
+            self.assertEqual(len(models),4)
+            delay.assert_not_called()
+
+    def test_missing_title_icon(self):
+        from backend.services import RealLLM
+        lesson = {"title":"La photosynthèse","title_svg":[]}
+        with patch.object(main, "get_llm", return_value=RealLLM()), patch("backend.llm_service._chat") as model:
+            model.side_effect = ['{"title_svg":[{"fill":"red","d":"<script>"}]}',
+                                 '{"title_svg":[{"fill":"#008855","d":"M5 5 L40 20 L20 45 Z"}]}']
+            self.assertFalse(main.complete_title_icon(lesson))
+            self.assertTrue(main.complete_title_icon(lesson))
+            self.assertEqual(lesson["title_svg"][0]["fill"], "#008855")
+            self.assertFalse(main.complete_title_icon(lesson))
+            self.assertEqual(model.call_count, 2)
+
     def test_personal_reading(self):
         import json
         from backend.school import teaching_style
@@ -302,6 +361,11 @@ class ClassroomTests(unittest.TestCase):
                 retry=self.adult.post(path,json={"language":"fr"})
                 self.assertEqual([s["explanation"] for s in retry.json()["sections"]],["Début","Fin"])
                 self.assertEqual(self.adult.post(path,json={"language":"fr"}).json(),retry.json())
+                duplicate=self.adult.post("/courses",files={"file":("long.docx",file.getvalue())})
+                duplicate.raise_for_status()
+                new_id=duplicate.json()["course_id"]
+                recovered=self.adult.post("/courses/"+new_id+"/adapt",json={"language":"fr"})
+                self.assertEqual(recovered.json(),dict(retry.json(),course_id=new_id))
                 self.assertEqual(adapt.call_count,3)
 
     def test_recover_accounts(self):

@@ -73,6 +73,9 @@ def _beep_wav():
 class MockLLM:
     """Faux module d'IA. Même forme de réponses que le vrai (voir schemas.py)."""
 
+    def generate_title_svg(self, title):
+        return []
+
     def adapt_course(self, text, language, age):
         lines = [line for line in text.splitlines() if line.strip()]
         return {
@@ -147,6 +150,9 @@ class RealLLM:
                 raise InvalidServiceResponseError(str(error))
             raise AIUnavailableError(str(error)) from error
 
+    def generate_title_svg(self, title):
+        return self._call(self.module.generate_title_svg, title)
+
     def adapt_course(self, text, language, age):
         lesson = self._call(self.module.adapt_course, text, language, age)
         return lesson.model_dump(mode="json")
@@ -162,6 +168,7 @@ class RealLLM:
 
     def answer_general(self, question, language, history, style=""):
         turns = [
+            item if isinstance(item, self.module.ChatTurn) else
             self.module.ChatTurn(role=item["role"], text=item.get("content") or item.get("text", ""))
             for item in history
         ]

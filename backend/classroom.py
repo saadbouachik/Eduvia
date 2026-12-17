@@ -30,6 +30,7 @@ class Child(BaseModel):
 
 
 class Slide(BaseModel):
+    heading: str = ""
     picture: str = Field(default="",max_length=350000,pattern=r"^(|data:image/jpeg;base64,[A-Za-z0-9+/=]+)$")
     e: str
     t: str
