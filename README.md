@@ -28,23 +28,12 @@ Sur le téléphone, `localhost` désigne le téléphone lui-même.
 Le service worker affiche une page de reconnexion si le serveur est
 injoignable au lancement. Il ne conserve aucun cours ni compte hors ligne.
 
-## Base partagée Supabase
+## Base SQLite locale
 
-Installer les dépendances avec `python -m pip install -r requirements.txt`.
-Dans le fichier local `.env` du serveur, définir `DATABASE_URL` avec l’URI
-PostgreSQL du Session pooler (port 5432). Encoder les caractères réservés
-du mot de passe dans l’URI. Ne jamais publier ce fichier ni placer cette
-variable dans le navigateur. Redémarrer le serveur après chaque changement.
-
-Au démarrage, Eduvia initialise le schéma privé `eduvia` avec une connexion
-chiffrée. Une erreur de connexion interrompt le démarrage. Si la variable
-est vide ou absente, Eduvia utilise SQLite dans `NOUR_DATA_DIR`.
-Le changement de base ne copie aucun compte, cours ou fichier existant.
-Pour plusieurs utilisateurs, privilégier un seul serveur Eduvia accessible
-en HTTPS, avec son répertoire `storage/` persistant.
-
-Les sauvegardes SQLite automatiques sont désactivées en mode PostgreSQL.
-Prévoir séparément la sauvegarde du schéma et celle des fichiers.
+Eduvia utilise uniquement SQLite. Par défaut, le serveur ouvre ou crée
+`courses.db` à la racine du projet. La variable `NOUR_DATA_DIR` permet de
+choisir un autre répertoire pour la base, les documents et les sauvegardes.
+Chaque installation possède ses propres données. Git ne les synchronise pas.
 
 ## Organisation du projet
 
@@ -59,7 +48,6 @@ Lancer les commandes depuis la racine du dépôt.
 | `tests/` | Tests Python, JavaScript et parcours Chrome |
 | `scripts/` | Essai manuel du service IA avec `python -m scripts.essai_simple` |
 | `backup.py` | Sauvegarde locale de la base et des fichiers |
-| `app/` et `flask_app/` | Variantes FastAPI et Flask distinctes du serveur principal |
 
 La configuration locale reste dans `.env`. Par défaut, les données restent dans
 `courses.db` et `storage/` à la racine. La variable `NOUR_DATA_DIR` permet de
@@ -396,7 +384,3 @@ principaux parcours sur une base temporaire et avec des requêtes locales.
     docker run --rm --env-file .env -p 127.0.0.1:8000:8000 -v nour-data:/data nour-classe
 
 Le volume Docker est indépendant des données du lancement local.
-
-## Version Flask
-
-La version Flask est disponible dans [flask_app](flask_app/README.md).

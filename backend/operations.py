@@ -89,8 +89,6 @@ def init(conn):
 
 
 def daily(db,root):
-    if os.getenv("DATABASE_URL"):
-        return  # backup.py only handles SQLite.
     day=date.today().isoformat()
     with db() as conn:
         if not conn.execute("INSERT OR IGNORE INTO snapshots VALUES(?,?)",(day,"En cours")).rowcount:

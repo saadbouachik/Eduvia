@@ -1,5 +1,4 @@
 import os
-os.environ["DATABASE_URL"] = ""  # Keep test accounts off the shared server.
 import tempfile
 import unittest
 from unittest.mock import patch

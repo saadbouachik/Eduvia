@@ -145,18 +145,11 @@ async def unexpected_error_handler(request: Request, exc: Exception):
     return error_response(500, "INTERNAL_ERROR", "Une erreur inattendue s'est produite.")
 
 
-# ---------- Base de données (SQLite / PostgreSQL) ----------
-
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+# ---------- Base de données SQLite locale ----------
 
 @contextmanager
 def db():
     """Ouvre la base, la referme toujours proprement à la fin."""
-    if DATABASE_URL:
-        from backend.postgres import connection
-        with connection(DATABASE_URL) as conn:
-            yield conn
-        return
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:

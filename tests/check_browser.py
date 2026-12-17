@@ -1,6 +1,5 @@
 """Optional browser integration check. Run directly with Playwright and Chrome installed."""
 import os
-os.environ["DATABASE_URL"] = ""  # Keep test accounts off the shared server.
 import tempfile
 from pathlib import Path
 
