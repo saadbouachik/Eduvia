@@ -3,7 +3,15 @@
 API FastAPI : import de documents (PDF, Word, PowerPoint), bibliothèque de cours,
 adaptation, chat, voix et commandes.
 
+## Accès rapide
+
+[Code source](Code_Source/) · [Rapport](Documentation/Rapport_projet_info.pdf) · [Soutenance](Documentation/presentation_projet%20info.pdf)
+
 ## Lancer le serveur en local
+
+Depuis la racine du dépôt, exécuter les commandes suivantes.
+
+    cd Code_Source
 
     python -m venv .venv
     .venv\Scripts\activate
@@ -31,13 +39,13 @@ injoignable au lancement. Il ne conserve aucun cours ni compte hors ligne.
 ## Base SQLite locale
 
 Eduvia utilise uniquement SQLite. Par défaut, le serveur ouvre ou crée
-`courses.db` à la racine du projet. La variable `NOUR_DATA_DIR` permet de
+`courses.db` dans `Code_Source/`. La variable `NOUR_DATA_DIR` permet de
 choisir un autre répertoire pour la base, les documents et les sauvegardes.
 Chaque installation possède ses propres données. Git ne les synchronise pas.
 
 ## Organisation du projet
 
-Lancer les commandes depuis la racine du dépôt.
+Les chemins et commandes ci-dessous sont relatifs à `Code_Source/`, y compris pour Docker.
 
 | Emplacement | Rôle |
 | --- | --- |
@@ -50,7 +58,7 @@ Lancer les commandes depuis la racine du dépôt.
 | `backup.py` | Sauvegarde locale de la base et des fichiers |
 
 La configuration locale reste dans `.env`. Par défaut, les données restent dans
-`courses.db` et `storage/` à la racine. La variable `NOUR_DATA_DIR` permet de
+`courses.db` et `storage/` dans `Code_Source/`. La variable `NOUR_DATA_DIR` permet de
 choisir un autre répertoire de données.
 
 ## Configuration (.env)
