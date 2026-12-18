@@ -5,7 +5,7 @@ adaptation, chat, voix et commandes.
 
 ## Accès rapide
 
-[Code source](Code_Source/) · [Rapport](Documentation/Rapport_projet_info.pdf) · [Soutenance](Documentation/presentation_projet%20info.pdf)
+[Code source](Code_Source/) · [Rapport](Rapport%20et%20Pr%C3%A9sentation/Rapport_projet_info.pdf) · [Présentation](Rapport%20et%20Pr%C3%A9sentation/presentation_projet%20info.pdf)
 
 ## Lancer le serveur en local
 
